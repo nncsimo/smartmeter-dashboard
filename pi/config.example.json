@@ -1,0 +1,49 @@
+{
+  "_comment": "Copy this file to config.json and adjust the values. For local testing, use the localhost URL and match DATA_API_KEY from backend/.env",
+
+  "api_url": "http://localhost:3000/data/readings/batch",
+  "api_key": "YOUR_DATA_API_KEY_FROM_BACKEND_ENV",
+
+  "tasmota_devices": [
+    {
+      "name": "Wärme Wohnung 3",
+      "ip": "192.168.1.102",
+      "serial_number": "TASMOTA_102",
+      "apartment_id": 3,
+      "meter_type": "heat",
+      "unit": "kWh"
+    },
+    {
+      "name": "Wärme Wohnung 2",
+      "ip": "192.168.1.101",
+      "serial_number": "TASMOTA_101",
+      "apartment_id": 2,
+      "meter_type": "heat",
+      "unit": "kWh"
+    }
+  ],
+
+  "wmbus": {
+    "enabled": false,
+    "readings_dir": "/var/lib/wmbusmeters/meter_readings",
+    "max_age_hours": 24
+  },
+
+  "wmbus_meters": [
+    {"meter_id": "10000001", "serial_number": "10000001", "apartment_id": 2, "type": "water_cold", "name": "WaMa Wohnung 2"},
+    {"meter_id": "10000002", "serial_number": "10000002", "apartment_id": 3, "type": "water_cold", "name": "WaMa Wohnung 3"},
+    {"meter_id": "10000003", "serial_number": "10000003", "apartment_id": 2, "type": "water_cold", "name": "Kaltwasser Wohnung 2"},
+    {"meter_id": "10000004", "serial_number": "10000004", "apartment_id": 2, "type": "water_hot", "name": "Warmwasser Wohnung 2"},
+    {"meter_id": "10000005", "serial_number": "10000005", "apartment_id": 3, "type": "water_hot", "name": "Warmwasser Wohnung 3"},
+    {"meter_id": "10000006", "serial_number": "10000006", "apartment_id": 3, "type": "water_cold", "name": "Kaltwasser Wohnung 3"}
+  ],
+
+  "wmbus_timeout": 400,
+  "wmbus_readings_dir": "/tmp/smartmeter_test/meter_readings",
+  "interval_minutes": 720,
+  "retry_attempts": 3,
+  "retry_delay": 5,
+  "log_file": "/tmp/smartmeter_test/collector.log",
+  "log_level": "normal",
+  "cache_file": "/tmp/smartmeter_test/water_cache.json"
+}
