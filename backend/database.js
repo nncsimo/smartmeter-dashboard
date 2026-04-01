@@ -101,10 +101,26 @@ db.exec(`
 try {
   const columns = db.prepare("PRAGMA table_info(meter_readings)").all();
   const hasMeterId = columns.some(col => col.name === 'meter_id');
-  
+
   if (!hasMeterId) {
     console.log('Migration: Füge meter_id Spalte zu meter_readings hinzu...');
     db.exec('ALTER TABLE meter_readings ADD COLUMN meter_id INTEGER REFERENCES meters(id) ON DELETE SET NULL');
+    console.log('Migration erfolgreich!');
+  }
+} catch (e) {
+  // Spalte existiert bereits oder Fehler - ignorieren
+}
+
+// ============================================================================
+// MIGRATION: nextcloud_username-Spalte hinzufügen falls sie fehlt
+// ============================================================================
+try {
+  const userColumns = db.prepare("PRAGMA table_info(users)").all();
+  const hasNextcloudUsername = userColumns.some(col => col.name === 'nextcloud_username');
+
+  if (!hasNextcloudUsername) {
+    console.log('Migration: Füge nextcloud_username Spalte zu users hinzu...');
+    db.exec('ALTER TABLE users ADD COLUMN nextcloud_username TEXT UNIQUE');
     console.log('Migration erfolgreich!');
   }
 } catch (e) {
@@ -170,6 +186,8 @@ initializeData();
 // ============================================================================
 
 const getUserByUsername = db.prepare('SELECT * FROM users WHERE username = ?');
+const getUserByNextcloudUsername = db.prepare('SELECT * FROM users WHERE nextcloud_username = ?');
+const setUserNextcloudUsername = db.prepare('UPDATE users SET nextcloud_username = ? WHERE id = ?');
 const getUserById = db.prepare('SELECT id, username, role, apartment_id, name, email, must_change_password, receive_consumption_reports, created_at, last_login FROM users WHERE id = ?');
 const getAllUsers = db.prepare('SELECT id, username, role, apartment_id, name, email, must_change_password, receive_consumption_reports, created_at, last_login FROM users ORDER BY created_at DESC');
 const updateLastLogin = db.prepare('UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?');
@@ -835,6 +853,8 @@ module.exports = {
   dbFunctions: {
     // Users
     getUserByUsername,
+    getUserByNextcloudUsername,
+    setUserNextcloudUsername,
     getUserById,
     getAllUsers,
     createUser,

@@ -10,7 +10,11 @@ const envSchema = Joi.object({
   EMAIL_PORT: Joi.number(),
   EMAIL_USER: Joi.string(),
   EMAIL_PASS: Joi.string(),
-  EMAIL_FROM: Joi.string().email()
+  EMAIL_FROM: Joi.string().email(),
+  NEXTCLOUD_URL: Joi.string().uri(),
+  OAUTH_CLIENT_ID: Joi.string(),
+  OAUTH_CLIENT_SECRET: Joi.string(),
+  OAUTH_REDIRECT_URI: Joi.string().uri()
 }).unknown();
 
 const { error, value: envVars } = envSchema.validate(process.env);
@@ -31,6 +35,7 @@ const consumptionReportRoutes = require('./routes/consumptionReports');
 const { startMonthlyReportJob } = require('./jobs/monthlyReports');
 const passwordResetRoutes = require('./routes/passwordReset');
 const messageRoutes = require('./routes/messages');
+const oauthRoutes = require('./routes/oauth');
 const { loginLimiter, apiLimiter, passwordResetLimiter, dataLimiter } = require('./middleware/rateLimiter');
 const corsOptions = {
   origin: process.env.FRONTEND_URL || 'https://smartmeter.example.com',
@@ -186,6 +191,7 @@ app.use('/api', messageRoutes);
 
 // Rate Limiters DANACH anwenden
 app.use('/auth', passwordResetRoutes);
+app.use('/auth', oauthRoutes);
 
 // Data Routes (geschützt durch API-Key) - OHNE Rate Limiter hier
 app.use('/data', dataRoutes);

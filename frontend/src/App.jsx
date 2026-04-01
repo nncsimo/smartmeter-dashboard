@@ -34,17 +34,55 @@ function App() {
   useEffect(() => {
     const storedToken = localStorage.getItem('token');
     const storedUser = localStorage.getItem('user');
-    
-    // Check for reset token in URL
+
+    // Check for URL parameters
     const params = new URLSearchParams(window.location.search);
     const urlToken = params.get('token');
+    const oauthCode = params.get('oauth_code');
+    const oauthError = params.get('oauth_error');
+
     if (urlToken) {
+      // Password reset flow
       setResetToken(urlToken);
       setView('reset');
-      // Clean URL
       window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (oauthCode) {
+      // Nextcloud OAuth2 — exchange one-time code for JWT
+      window.history.replaceState({}, document.title, window.location.pathname);
+      fetch(`${API_URL}/auth/nextcloud/exchange`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: oauthCode }),
+      })
+        .then(r => r.json())
+        .then(data => {
+          if (data.success) {
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('user', JSON.stringify(data.user));
+            setToken(data.token);
+            setUser(data.user);
+            setMustChangePassword(data.user.must_change_password || false);
+          } else {
+            toast.error('Nextcloud-Login fehlgeschlagen');
+          }
+          setLoading(false);
+        })
+        .catch(() => {
+          toast.error('Nextcloud-Login fehlgeschlagen');
+          setLoading(false);
+        });
+      return; // loading stays true until exchange completes
+    } else if (oauthError) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+      const errorMessages = {
+        not_authorized: 'Ihr Nextcloud-Konto ist nicht für das Smartmeter-Dashboard freigeschaltet.',
+        invalid_state: 'Sicherheitsfehler beim Login. Bitte versuchen Sie es erneut.',
+        token_failed: 'Authentifizierung fehlgeschlagen. Bitte versuchen Sie es erneut.',
+        server_error: 'Serverfehler beim Login. Bitte versuchen Sie es erneut.',
+      };
+      toast.error(errorMessages[oauthError] || 'Nextcloud-Login fehlgeschlagen');
     }
-    
+
     if (storedToken && storedUser) {
       const parsedUser = JSON.parse(storedUser);
       setToken(storedToken);

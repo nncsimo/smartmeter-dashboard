@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Lock, User, Zap } from 'lucide-react';
 
+const API_URL = import.meta.env.VITE_API_URL || '';
+
 export default function Login({ onLogin, onForgotPassword }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -189,6 +191,47 @@ export default function Login({ onLogin, onForgotPassword }) {
             {loading ? 'Anmelden...' : 'Anmelden'}
           </button>
         </form>
+
+        <div style={{ display: 'flex', alignItems: 'center', margin: '24px 0 20px' }}>
+          <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
+          <span style={{ margin: '0 12px', color: '#a0aec0', fontSize: '13px' }}>oder</span>
+          <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
+        </div>
+
+        <a
+          href={`${API_URL}/auth/nextcloud`}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '10px',
+            width: '100%',
+            padding: '13px',
+            background: 'white',
+            color: '#0082c9',
+            border: '2px solid #0082c9',
+            borderRadius: '8px',
+            fontSize: '15px',
+            fontWeight: '600',
+            cursor: 'pointer',
+            textDecoration: 'none',
+            boxSizing: 'border-box',
+            transition: 'background 0.2s, color 0.2s'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = '#0082c9';
+            e.currentTarget.style.color = 'white';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'white';
+            e.currentTarget.style.color = '#0082c9';
+          }}
+        >
+          <svg width="20" height="20" viewBox="0 0 50 50" fill="currentColor">
+            <path d="M25 5C13.95 5 5 13.95 5 25s8.95 20 20 20 20-8.95 20-20S36.05 5 25 5zm0 8c3.87 0 7 3.13 7 7s-3.13 7-7 7-7-3.13-7-7 3.13-7 7-7zm0 28c-4.94 0-9.31-2.52-11.93-6.35C14.67 31.27 19.65 29 25 29s10.33 2.27 11.93 5.65C34.31 38.48 29.94 41 25 41z"/>
+          </svg>
+          Mit Nextcloud anmelden
+        </a>
 </div>
     </div>
   );
