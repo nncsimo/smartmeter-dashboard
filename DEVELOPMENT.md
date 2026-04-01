@@ -104,29 +104,15 @@ or `pi/config.json` files sneak in.
 
 ```bash
 ssh root@<server-host>
-
 cd /var/www/smartmeter
-git pull origin main
-
-# If backend dependencies changed (package.json was modified):
-cd backend && npm install
-
-# Restart the backend process:
-pm2 restart smartmeter        # if PM2
-# or
-systemctl restart smartmeter  # if systemd service
+bash scripts/update_server.sh
 ```
 
-To check which process manager is in use: `pm2 list` or `systemctl status smartmeter`.
-
-If frontend files changed, rebuild:
-
-```bash
-cd /var/www/smartmeter/frontend
-npm install
-npm run build
-# dist/ is served by the backend — no further copy needed
-```
+The script will:
+- Pull the latest changes from `main`
+- Run `npm install` only if `backend/package.json` changed
+- Rebuild the frontend only if `frontend/` files changed
+- Restart the backend (auto-detects PM2 or systemd)
 
 ---
 
@@ -134,17 +120,12 @@ npm run build
 
 ```bash
 ssh pi@<raspberry-pi-ip>
-
-# Find the script location if unsure:
-# find / -name smartmeter_collector.py 2>/dev/null
-
 cd /opt/smartmeter
-git pull origin main
-
-# config.json is NOT in git, so it is untouched by the pull
-# Restart the collector service:
-sudo systemctl restart smartmeter-collector
+bash scripts/update_pi.sh
 ```
+
+The script pulls the latest changes and restarts the `smartmeter-collector` service.
+`pi/config.json` is not in git, so it is never touched by the pull.
 
 ---
 
@@ -155,8 +136,8 @@ sudo systemctl restart smartmeter-collector
 | Start local backend | `cd backend && node server.js` |
 | Start local frontend | `cd frontend && npm run dev` |
 | Test Pi script (no send) | `cd pi && python3 smartmeter_collector.py --config config.json --test` |
-| Deploy to server | `ssh …` → `git pull` → `pm2 restart smartmeter` |
-| Deploy to Pi | `ssh pi@…` → `git pull` → `sudo systemctl restart smartmeter-collector` |
+| Deploy to server | `ssh …` → `bash scripts/update_server.sh` |
+| Deploy to Pi | `ssh pi@…` → `bash scripts/update_pi.sh` |
 
 ---
 
