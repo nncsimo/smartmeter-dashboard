@@ -1,0 +1,59 @@
+node_modules/better-sqlite3/lib/methods/transaction.js:35:			commit: db.prepare('COMMIT', self, false),
+node_modules/better-sqlite3/lib/methods/transaction.js:36:			rollback: db.prepare('ROLLBACK', self, false),
+node_modules/better-sqlite3/lib/methods/transaction.js:37:			savepoint: db.prepare('SAVEPOINT `\t_bs3.\t`', self, false),
+node_modules/better-sqlite3/lib/methods/transaction.js:38:			release: db.prepare('RELEASE `\t_bs3.\t`', self, false),
+node_modules/better-sqlite3/lib/methods/transaction.js:39:			rollbackTo: db.prepare('ROLLBACK TO `\t_bs3.\t`', self, false),
+node_modules/better-sqlite3/lib/methods/transaction.js:42:			default: Object.assign({ begin: db.prepare('BEGIN', self, false) }, shared),
+node_modules/better-sqlite3/lib/methods/transaction.js:43:			deferred: Object.assign({ begin: db.prepare('BEGIN DEFERRED', self, false) }, shared),
+node_modules/better-sqlite3/lib/methods/transaction.js:44:			immediate: Object.assign({ begin: db.prepare('BEGIN IMMEDIATE', self, false) }, shared),
+node_modules/better-sqlite3/lib/methods/transaction.js:45:			exclusive: Object.assign({ begin: db.prepare('BEGIN EXCLUSIVE', self, false) }, shared),
+routes/api.js:480:    db.prepare(`
+database.js:9:db.exec(`
+database.js:67:  const apartmentCount = db.prepare('SELECT COUNT(*) as count FROM apartments').get();
+database.js:73:      const insertApartment = db.prepare('INSERT INTO apartments (name, description) VALUES (?, ?)');
+database.js:84:      const insertUser = db.prepare(
+database.js:118:  getUserByUsername: db.prepare('SELECT * FROM users WHERE username = ?'),
+database.js:119:  getUserById: db.prepare('SELECT id, username, role, apartment_id, name, email, must_change_password, receive_consumption_reports, created_at, last_login FROM users WHERE id = ?'),
+database.js:120:  getAllUsers: db.prepare('SELECT id, username, role, apartment_id, name, email, must_change_password, receive_consumption_reports, created_at, last_login FROM users ORDER BY created_at DESC'),
+database.js:121:  updateLastLogin: db.prepare('UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?'),
+database.js:122:  createUser: db.prepare('INSERT INTO users (username, password, role, apartment_id, name, email) VALUES (?, ?, ?, ?, ?, ?)'),
+database.js:123:  updateUser: db.prepare('UPDATE users SET name = ?, email = ?, role = ?, apartment_id = ? WHERE id = ?'),
+database.js:124:  updateUserPassword: db.prepare('UPDATE users SET password = ?, must_change_password = 0 WHERE id = ?'),
+database.js:125:  deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
+database.js:127:  getAllApartments: db.prepare('SELECT * FROM apartments ORDER BY id'),
+database.js:128:  getApartmentById: db.prepare('SELECT * FROM apartments WHERE id = ?'),
+database.js:129:  createApartment: db.prepare('INSERT INTO apartments (name, description) VALUES (?, ?)'),
+database.js:130:  updateApartment: db.prepare('UPDATE apartments SET name = ?, description = ? WHERE id = ?'),
+database.js:131:  deleteApartment: db.prepare('DELETE FROM apartments WHERE id = ?'),
+database.js:133:  insertReading: db.prepare('INSERT INTO meter_readings (apartment_id, meter_type, value, unit, timestamp) VALUES (?, ?, ?, ?, ?)'),
+database.js:134:  getReadingsByApartment: db.prepare('SELECT * FROM meter_readings WHERE apartment_id = ? ORDER BY timestamp DESC LIMIT ?'),
+database.js:135:  getReadingsByApartmentAndDateRange: db.prepare('SELECT * FROM meter_readings WHERE apartment_id = ? AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp ASC'),
+database.js:136:  getAllReadings: db.prepare('SELECT mr.*, a.name as apartment_name FROM meter_readings mr JOIN apartments a ON mr.apartment_id = a.id ORDER BY mr.timestamp DESC LIMIT ?'),
+database.js:137:  getAllReadingsWithDateRange: db.prepare('SELECT mr.*, a.name as apartment_name FROM meter_readings mr JOIN apartments a ON mr.apartment_id = a.id WHERE mr.timestamp >= ? AND mr.timestamp <= ? ORDER BY mr.timestamp DESC LIMIT ?'),
+database.js:138:  getLatestReadingByType: db.prepare('SELECT * FROM meter_readings WHERE apartment_id = ? AND meter_type = ? ORDER BY timestamp DESC LIMIT 1'),
+database.js:139:  getDailyConsumption: db.prepare('SELECT DATE(timestamp) as date, meter_type, MAX(value) - MIN(value) as consumption, MIN(value) as min_value, MAX(value) as max_value, COUNT(*) as reading_count FROM meter_readings WHERE apartment_id = ? AND timestamp >= ? AND timestamp <= ? GROUP BY DATE(timestamp), meter_type ORDER BY date ASC'),
+database.js:140:  getMonthlyConsumption: db.prepare("SELECT strftime('%Y-%m', timestamp) as month, meter_type, MAX(value) - MIN(value) as consumption, MIN(value) as min_value, MAX(value) as max_value, COUNT(*) as reading_count FROM meter_readings WHERE apartment_id = ? AND timestamp >= ? AND timestamp <= ? GROUP BY strftime('%Y-%m', timestamp), meter_type ORDER BY month ASC"),
+database.js:141:updateUserPreferences: db.prepare('UPDATE users SET receive_consumption_reports = ? WHERE id = ?'),
+database.js:142:  getTotalReadingsCount: db.prepare('SELECT COUNT(*) as count FROM meter_readings'),
+database.js:143:  getReadingsCountByApartment: db.prepare('SELECT COUNT(*) as count FROM meter_readings WHERE apartment_id = ?'),
+database.js:144:  deleteReadingById: db.prepare('DELETE FROM meter_readings WHERE id = ?'),
+database.js:145:  deleteReadingsByApartment: db.prepare('DELETE FROM meter_readings WHERE apartment_id = ?'),
+database.js:146:  getWeeklyConsumption: db.prepare(`
+database.js:171:  getApartmentStatistics: db.prepare('SELECT a.id, a.name, a.description, COUNT(DISTINCT mr.meter_type) as meter_types_count, COUNT(mr.id) as total_readings, MAX(mr.timestamp) as last_reading FROM apartments a LEFT JOIN meter_readings mr ON a.id = mr.apartment_id GROUP BY a.id'),
+database.js:172:  getSystemStatistics: db.prepare('SELECT (SELECT COUNT(*) FROM apartments) as total_apartments, (SELECT COUNT(*) FROM users) as total_users, (SELECT COUNT(*) FROM meter_readings) as total_readings, (SELECT MAX(timestamp) FROM meter_readings) as last_reading_time'),
+database.js:173:  getMonthlyConsumptionImproved: db.prepare(`
+database.js:196:    insertMessage: db.prepare(`
+database.js:200:    getUserMessages: db.prepare(`
+database.js:206:    getUnreadMessageCount: db.prepare(`
+database.js:211:    markMessageAsRead: db.prepare(`
+database.js:216:    markAllMessagesAsRead: db.prepare(`
+database.js:221:    deleteMessage: db.prepare(`
+database.js:225:    getMessageById: db.prepare(`
+database.js:281:    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
+database.js:284:      const count = db.prepare(`SELECT COUNT(*) as count FROM ${table.name}`).get();
+migrate_password_field.js:11:  const columns = db.prepare("PRAGMA table_info(users)").all();
+migrate_password_field.js:18:    db.prepare('ALTER TABLE users ADD COLUMN must_change_password INTEGER DEFAULT 1').run();
+migrate_password_field.js:23:  const result = db.prepare('UPDATE users SET must_change_password = 1').run();
+migrate_consumption_reports.js:10:  const columns = db.prepare("PRAGMA table_info(users)").all();
+migrate_consumption_reports.js:17:    db.prepare('ALTER TABLE users ADD COLUMN receive_consumption_reports INTEGER DEFAULT 1').run();
+migrate_consumption_reports.js:22:  const result = db.prepare('UPDATE users SET receive_consumption_reports = 1 WHERE receive_consumption_reports IS NULL').run();

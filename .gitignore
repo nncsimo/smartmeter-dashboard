@@ -1,10 +1,13 @@
-# Python venv
+# Python venv (Pi)
 bin/
 lib/
 lib64
 lib64/
 include/
 pyvenv.cfg
+venv/
+
+# Python
 __pycache__/
 *.pyc
 
@@ -15,6 +18,11 @@ __pycache__/
 
 # Sensitive config (contains API keys and IPs — keep on device only)
 config.json
+.env
+
+# Web server
+node_modules/
+uploads/
 
 # Claude Code
 .claude/
