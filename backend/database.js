@@ -120,7 +120,8 @@ try {
 
   if (!hasNextcloudUsername) {
     console.log('Migration: Füge nextcloud_username Spalte zu users hinzu...');
-    db.exec('ALTER TABLE users ADD COLUMN nextcloud_username TEXT UNIQUE');
+    db.exec('ALTER TABLE users ADD COLUMN nextcloud_username TEXT');
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_nextcloud_username ON users(nextcloud_username)');
     console.log('Migration erfolgreich!');
   }
 } catch (e) {
