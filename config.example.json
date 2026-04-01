@@ -1,0 +1,36 @@
+{
+  "api_url": "https://your-domain.de/data/readings/batch",
+  "api_key": "YOUR_API_KEY_HERE",
+  "tasmota_devices": [
+    {
+      "name": "Waerme Wohnung X",
+      "ip": "192.168.1.XX",
+      "serial_number": "TASMOTA_XX",
+      "apartment_id": 1,
+      "meter_type": "heat",
+      "unit": "kWh"
+    }
+  ],
+  "wmbus": {
+    "enabled": true,
+    "readings_dir": "/var/log/wmbusmeters/meter_readings",
+    "max_age_hours": 24
+  },
+  "wmbus_meters": [
+    {
+      "meter_id": "12345678",
+      "serial_number": "12345678",
+      "apartment_id": 1,
+      "type": "water_cold",
+      "name": "Kaltwasser Wohnung X"
+    }
+  ],
+  "wmbus_readings_dir": "/var/log/wmbusmeters/meter_readings",
+  "interval_minutes": 300,
+  "retry_attempts": 3,
+  "retry_delay": 5,
+  "log_file": "/var/log/smartmeter/collector.log",
+  "log_level": "normal",
+  "cache_file": "/var/lib/smartmeter/water_cache.json",
+  "daily_log_file": "/var/lib/smartmeter/daily_log.jsonl"
+}

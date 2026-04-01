@@ -1,0 +1,31 @@
+[Unit]
+Description=Smart Meter Data Collector
+Documentation=https://github.com/your-repo/smartmeter-collector
+After=network-online.target wmbusmeters.service
+Wants=network-online.target
+Requires=wmbusmeters.service
+
+[Service]
+Type=simple
+User=admin
+Group=admin
+WorkingDirectory=/opt/smartmeter
+ExecStart=/usr/bin/python3 /opt/smartmeter/smartmeter_collector.py --config /opt/smartmeter/config.json
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# Umgebungsvariablen
+Environment="PYTHONUNBUFFERED=1"
+
+# Sicherheit
+NoNewPrivileges=true
+PrivateTmp=true
+
+# Ressourcen-Limits
+MemoryMax=256M
+CPUQuota=50%
+
+[Install]
+WantedBy=multi-user.target
