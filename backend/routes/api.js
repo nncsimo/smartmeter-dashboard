@@ -114,7 +114,7 @@ router.post('/users/:userId/apartments', authenticateToken, requireRole('admin')
   }
 });
 
-router.delete('/users/:userId/apartments/:apartmentId', authenticateToken, requireRole(['admin']), (req, res) => {
+router.delete('/users/:userId/apartments/:apartmentId', authenticateToken, requireRole('admin'), (req, res) => {
   try {
     const userId = parseInt(req.params.userId);
     const apartmentId = parseInt(req.params.apartmentId);

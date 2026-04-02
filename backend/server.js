@@ -28,7 +28,7 @@ if (error) {
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const { login } = require('./auth');
+const { login, blacklistToken } = require('./auth');
 const apiRoutes = require('./routes/api');
 const dataRoutes = require('./routes/data');
 const consumptionReportRoutes = require('./routes/consumptionReports');
@@ -172,13 +172,16 @@ app.post('/auth/login', loginLimiter, async (req, res) => {
   }
 });
 
-// Logout Endpoint (für zukünftige Token-Invalidierung)
+// Logout Endpoint
 app.post('/auth/logout', (req, res) => {
-  // In dieser Implementation wird der Token client-seitig gelöscht
-  // Für erweiterte Sicherheit könnte hier eine Token-Blacklist implementiert werden
-  res.json({ 
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  if (token) {
+    blacklistToken(token);
+  }
+  res.json({
     success: true,
-    message: 'Erfolgreich abgemeldet' 
+    message: 'Erfolgreich abgemeldet'
   });
 });
 

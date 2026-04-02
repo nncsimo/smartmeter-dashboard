@@ -197,7 +197,6 @@ const updateUser = db.prepare('UPDATE users SET name = ?, email = ?, role = ?, a
 const updateUserPassword = db.prepare('UPDATE users SET password = ?, must_change_password = 0 WHERE id = ?');
 const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
 const updateUserPreferences = db.prepare('UPDATE users SET receive_consumption_reports = ? WHERE id = ?');
-const updateUserSettings = db.prepare('UPDATE users SET receive_consumption_reports = ? WHERE id = ?');
 
 const getAllApartments = db.prepare('SELECT * FROM apartments ORDER BY id');
 const getApartmentById = db.prepare('SELECT * FROM apartments WHERE id = ?');
@@ -864,7 +863,6 @@ module.exports = {
     updateLastLogin,
     updateUserPassword,
     updateUserPreferences,
-    updateUserSettings,
     
     // Apartments
     getAllApartments,
