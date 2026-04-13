@@ -1,0 +1,90 @@
+<template>
+    <NcContent app-name="Smartmeter">
+        <NcAppNavigation>
+            <template #list>
+                <NcAppNavigationItem
+                    name="Dashboard"
+                    :to="{ name: 'dashboard' }"
+                    :active="$route.name === 'dashboard'"
+                >
+                    <template #icon>
+                        <HomeIcon :size="20" />
+                    </template>
+                </NcAppNavigationItem>
+
+                <NcAppNavigationItem
+                    v-if="authStore.canSeeAll"
+                    name="Verwaltung"
+                    :to="{ name: 'admin' }"
+                    :active="$route.name === 'admin'"
+                >
+                    <template #icon>
+                        <CogIcon :size="20" />
+                    </template>
+                </NcAppNavigationItem>
+
+                <NcAppNavigationItem
+                    name="Einstellungen"
+                    :to="{ name: 'settings' }"
+                    :active="$route.name === 'settings'"
+                >
+                    <template #icon>
+                        <AccountIcon :size="20" />
+                    </template>
+                </NcAppNavigationItem>
+            </template>
+        </NcAppNavigation>
+
+        <NcAppContent>
+            <div v-if="authStore.loading" class="sm-loading">
+                <NcLoadingIcon :size="48" />
+                <p>Verbinde mit Smartmeter...</p>
+            </div>
+
+            <div v-else-if="authStore.error" class="sm-error">
+                <h2>Verbindungsfehler</h2>
+                <p>{{ authStore.error }}</p>
+                <p class="sm-error__hint">
+                    Stellen Sie sicher, dass Ihr Nextcloud-Benutzername mit einem Smartmeter-Konto verknüpft ist.
+                </p>
+            </div>
+
+            <RouterView v-else />
+        </NcAppContent>
+    </NcContent>
+</template>
+
+<script setup>
+import { NcContent, NcAppNavigation, NcAppNavigationItem, NcAppContent, NcLoadingIcon } from '@nextcloud/vue'
+import HomeIcon from 'vue-material-design-icons/Home.vue'
+import CogIcon from 'vue-material-design-icons/Cog.vue'
+import AccountIcon from 'vue-material-design-icons/Account.vue'
+import { useAuthStore } from './stores/auth.js'
+
+const authStore = useAuthStore()
+</script>
+
+<style scoped>
+.sm-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 16px;
+    color: var(--color-text-maxcontrast);
+}
+
+.sm-error {
+    max-width: 480px;
+    margin: 64px auto;
+    text-align: center;
+    color: var(--color-error);
+}
+
+.sm-error__hint {
+    color: var(--color-text-maxcontrast);
+    font-size: 0.9em;
+    margin-top: 8px;
+}
+</style>
