@@ -37,12 +37,25 @@ const passwordResetRoutes = require('./routes/passwordReset');
 const messageRoutes = require('./routes/messages');
 const oauthRoutes = require('./routes/oauth');
 const { loginLimiter, apiLimiter, passwordResetLimiter, dataLimiter } = require('./middleware/rateLimiter');
+// Allow both the standalone frontend and the Nextcloud server (native app)
+const allowedOrigins = [
+  process.env.FRONTEND_URL || 'https://smartmeter.example.com',
+  process.env.NEXTCLOUD_URL || 'https://cloud.example.com',
+].filter(Boolean);
+
 const corsOptions = {
-  origin: process.env.FRONTEND_URL || 'https://smartmeter.example.com',
+  origin: (origin, callback) => {
+    // Allow requests with no origin (server-to-server, curl, etc.)
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error(`CORS: origin ${origin} not allowed`));
+    }
+  },
   credentials: true,
   optionsSuccessStatus: 200,
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization'],
 };
 
 const app = express();

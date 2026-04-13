@@ -111,6 +111,68 @@ router.get('/nextcloud/callback', async (req, res) => {
   }
 });
 
+// POST /auth/nc-app — Nextcloud app auth bridge
+// The Nextcloud PHP app generates an HMAC token signed with a shared secret.
+// This endpoint validates it and issues a JWT, so no user interaction is needed.
+//
+// Required env var: NC_APP_SECRET (must match 'smartmeter_nc_app_secret' in Nextcloud config.php)
+// Token expires after 60 seconds (clock-skew tolerance built in).
+router.post('/nc-app', (req, res) => {
+  const { username, token, timestamp } = req.body;
+
+  if (!username || !token || !timestamp) {
+    return res.status(400).json({ error: 'username, token and timestamp are required' });
+  }
+
+  const secret = process.env.NC_APP_SECRET;
+  if (!secret) {
+    console.error('NC_APP_SECRET is not configured');
+    return res.status(503).json({ error: 'App auth is not configured on the server' });
+  }
+
+  // Reject tokens older than 60 seconds (prevent replay attacks)
+  const age = Math.abs(Math.floor(Date.now() / 1000) - parseInt(timestamp, 10));
+  if (age > 60) {
+    return res.status(401).json({ error: 'Token expired' });
+  }
+
+  // Validate HMAC — must match what PageController.php generated
+  const expected = crypto.createHmac('sha256', secret)
+    .update(`${username}:${timestamp}`)
+    .digest('hex');
+
+  const valid = crypto.timingSafeEqual(
+    Buffer.from(token, 'hex'),
+    Buffer.from(expected, 'hex')
+  );
+
+  if (!valid) {
+    return res.status(401).json({ error: 'Invalid token' });
+  }
+
+  const user = dbFunctions.getUserByNextcloudUsername.get(username);
+  if (!user) {
+    return res.status(403).json({ error: `No smartmeter account linked to Nextcloud user "${username}"` });
+  }
+
+  dbFunctions.updateLastLogin.run(user.id);
+
+  const jwtToken = generateToken(user);
+  const userInfo = {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    apartment_id: user.apartment_id,
+    name: user.name,
+    email: user.email,
+    nextcloud_username: user.nextcloud_username,
+    must_change_password: user.must_change_password === 1,
+  };
+
+  console.log(`NC-App auth: "${username}" → "${user.username}" (${user.role})`);
+  res.json({ token: jwtToken, user: userInfo });
+});
+
 // POST /auth/nextcloud/exchange — frontend exchanges one-time code for JWT
 router.post('/nextcloud/exchange', (req, res) => {
   const { code } = req.body;
