@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+
+  <!-- Main gauge body -->
+  <circle cx="55" cy="48" r="30" stroke-width="3"/>
+
+  <!-- Tick marks (7 marks, from 10 o'clock to 4 o'clock via 12) -->
+  <line x1="29" y1="33" x2="34" y2="37" stroke-width="2.5"/>
+  <line x1="40" y1="22" x2="43" y2="27" stroke-width="2.5"/>
+  <line x1="55" y1="18" x2="55" y2="24" stroke-width="2.5"/>
+  <line x1="70" y1="22" x2="67" y2="27" stroke-width="2.5"/>
+  <line x1="81" y1="33" x2="76" y2="37" stroke-width="2.5"/>
+  <line x1="85" y1="48" x2="79" y2="48" stroke-width="2.5"/>
+  <line x1="81" y1="63" x2="76" y2="59" stroke-width="2.5"/>
+
+  <!-- Needle pointing to ~1 o'clock -->
+  <line x1="55" y1="48" x2="71" y2="33" stroke-width="2.5"/>
+  <!-- Pivot dot -->
+  <circle cx="55" cy="48" r="3" fill="currentColor" stroke="none"/>
+
+  <!-- Small display/screen inside gauge -->
+  <rect x="48" y="55" width="14" height="7" rx="1.5" stroke-width="2"/>
+
+  <!-- Lightning bolt circle (lower-left, overlapping gauge) -->
+  <circle cx="33" cy="70" r="14" stroke-width="3" fill="white"/>
+  <circle cx="33" cy="70" r="14" stroke-width="3"/>
+
+  <!-- Lightning bolt (filled) -->
+  <path d="M36 63 L29 71 L34 71 L30 78 L38 69 L33 69 Z" fill="currentColor" stroke="none"/>
+
+  <!-- WiFi signal (upper-right) -->
+  <!-- Center dot -->
+  <circle cx="81" cy="28" r="2.5" fill="currentColor" stroke="none"/>
+  <!-- Inner arc -->
+  <path d="M77 24 Q81 20 85 24" stroke-width="2.5" fill="none"/>
+  <!-- Outer arc -->
+  <path d="M73.5 21 Q81 14.5 88.5 21" stroke-width="2.5" fill="none"/>
+
+</svg>

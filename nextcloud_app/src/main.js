@@ -1,8 +1,14 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
+import { getRequestToken } from '@nextcloud/auth'
 import App from './App.vue'
 import router from './router/index.js'
 import { useAuthStore } from './stores/auth.js'
+
+// Required by @nextcloud/vue for logging and component identification
+window._oc_appswebroots = window._oc_appswebroots || {}
+if (!window.appName) window.appName = 'smartmeter_dashboard'
+if (!window.appVersion) window.appVersion = '1.0.0'
 
 // Read config injected by PHP PageController via data attributes
 const mountEl = document.getElementById('app')

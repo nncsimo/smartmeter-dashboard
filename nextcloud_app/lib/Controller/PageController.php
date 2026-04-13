@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\SmartmeterDashboard\Controller;
 
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IConfig;
 use OCP\IRequest;
@@ -49,11 +50,19 @@ class PageController extends Controller {
         // HMAC over "username:timestamp" — the backend validates this with the same secret
         $token = hash_hmac('sha256', $username . ':' . $timestamp, $sharedSecret);
 
-        return new TemplateResponse('smartmeter_dashboard', 'index', [
+        $response = new TemplateResponse('smartmeter_dashboard', 'index', [
             'nc_username'      => $username,
             'nc_auth_token'    => $token,
             'nc_auth_timestamp'=> $timestamp,
             'api_url'          => $apiUrl,
         ]);
+
+        // Nextcloud's default CSP only allows connect-src 'self'.
+        // Whitelist the smartmeter backend so the Vue app can fetch from it.
+        $policy = new ContentSecurityPolicy();
+        $policy->addAllowedConnectDomain($apiUrl);
+        $response->setContentSecurityPolicy($policy);
+
+        return $response;
     }
 }

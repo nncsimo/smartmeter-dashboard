@@ -1,13 +1,13 @@
 <template>
-    <div class="reading-card" :class="`reading-card--${typeClass}`">
+    <div class="reading-card" :class="`reading-card--${meta.cls}`">
         <div class="reading-card__icon">
-            <component :is="icon" :size="28" />
+            <component :is="meta.icon" :size="28" />
         </div>
         <div class="reading-card__body">
-            <div class="reading-card__label">{{ label }}</div>
+            <div class="reading-card__label">{{ meta.label }}</div>
             <div class="reading-card__value">
                 {{ formattedValue }}
-                <span class="reading-card__unit">{{ unit }}</span>
+                <span class="reading-card__unit">{{ meta.unit }}</span>
             </div>
             <div class="reading-card__time">{{ formattedTime }}</div>
         </div>
@@ -21,27 +21,23 @@ import WaterIcon from 'vue-material-design-icons/Water.vue'
 import WaterPumpIcon from 'vue-material-design-icons/WaterPump.vue'
 
 const props = defineProps({
-    reading: {
-        type: Object,
-        required: true,
-    },
+    reading: { type: Object, required: true },
 })
 
+// meter_type values from the API: 'heat', 'water_cold', 'water_hot'
 const typeMap = {
-    heat:      { label: 'Wärme',       unit: 'kWh',  icon: FireIcon,      cls: 'heat' },
-    coldwater: { label: 'Kaltwasser',  unit: 'm³',   icon: WaterIcon,     cls: 'cold' },
-    hotwater:  { label: 'Warmwasser',  unit: 'm³',   icon: WaterPumpIcon, cls: 'hot' },
+    heat:       { label: 'Wärme',       unit: 'kWh', icon: FireIcon,      cls: 'heat' },
+    water_cold: { label: 'Kaltwasser',  unit: 'm³',  icon: WaterIcon,     cls: 'cold' },
+    water_hot:  { label: 'Warmwasser',  unit: 'm³',  icon: WaterPumpIcon, cls: 'hot'  },
 }
 
-const meta = computed(() => typeMap[props.reading.meter_type] ?? { label: props.reading.meter_type, unit: '', icon: WaterIcon, cls: 'default' })
-const label = computed(() => meta.value.label)
-const unit = computed(() => meta.value.unit)
-const icon = computed(() => meta.value.icon)
-const typeClass = computed(() => meta.value.cls)
+const meta = computed(() =>
+    typeMap[props.reading.meter_type] ?? { label: props.reading.meter_type, unit: '', icon: WaterIcon, cls: 'default' }
+)
 
 const formattedValue = computed(() => {
     const v = props.reading.value ?? 0
-    return unit.value === 'kWh' ? v.toFixed(1) : v.toFixed(3)
+    return meta.value.unit === 'kWh' ? v.toFixed(1) : v.toFixed(3)
 })
 
 const formattedTime = computed(() => {
@@ -65,20 +61,17 @@ const formattedTime = computed(() => {
     border-left: 4px solid var(--color-border);
 }
 
-.reading-card--heat   { border-left-color: #e05c2c; }
-.reading-card--cold   { border-left-color: #2c82c9; }
-.reading-card--hot    { border-left-color: #e0952c; }
+.reading-card--heat { border-left-color: #e05c2c; }
+.reading-card--cold { border-left-color: #2c82c9; }
+.reading-card--hot  { border-left-color: #e0952c; }
 
-.reading-card__icon {
-    opacity: 0.7;
-}
-
-.reading-card--heat .reading-card__icon   { color: #e05c2c; }
-.reading-card--cold .reading-card__icon   { color: #2c82c9; }
-.reading-card--hot  .reading-card__icon   { color: #e0952c; }
+.reading-card__icon { opacity: 0.75; }
+.reading-card--heat .reading-card__icon { color: #e05c2c; }
+.reading-card--cold .reading-card__icon { color: #2c82c9; }
+.reading-card--hot  .reading-card__icon { color: #e0952c; }
 
 .reading-card__label {
-    font-size: 0.8em;
+    font-size: 0.78em;
     color: var(--color-text-maxcontrast);
     text-transform: uppercase;
     letter-spacing: 0.05em;
