@@ -353,6 +353,24 @@ router.get('/consumption/:apartmentId/monthly', authenticateToken, checkApartmen
 });
 
 /**
+ * GET /api/consumption/:apartmentId/monthly-per-meter
+ * Monatlicher Verbrauch pro einzelnem Zähler (für separate Darstellung)
+ */
+router.get('/consumption/:apartmentId/monthly-per-meter', authenticateToken, checkApartmentAccess, (req, res) => {
+  try {
+    const apartmentId = parseInt(req.params.apartmentId);
+    const startDate = req.query.start_date || new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
+    const endDate = req.query.end_date || new Date().toISOString();
+
+    const consumption = dbFunctions.getMonthlyConsumptionPerMeter.all(apartmentId, startDate, endDate);
+    res.json(consumption);
+  } catch (error) {
+    console.error('Fehler beim Abrufen des Verbrauchs pro Zähler:', error);
+    res.status(500).json({ error: 'Serverfehler' });
+  }
+});
+
+/**
  * GET /api/consumption/:apartmentId/chart
  * Verbrauchsdaten optimiert für Charts mit Subtype-Unterstützung
  */

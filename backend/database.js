@@ -646,6 +646,25 @@ const getMonthlyConsumptionByMeter = db.prepare(`
   ORDER BY month ASC
 `);
 
+const getMonthlyConsumptionPerMeter = db.prepare(`
+  SELECT
+    strftime('%Y-%m', mr.timestamp) as month,
+    mr.meter_id,
+    m.name as meter_name,
+    m.meter_type,
+    CASE WHEN MAX(mr.value) - MIN(mr.value) >= 0 THEN MAX(mr.value) - MIN(mr.value) ELSE 0 END as consumption,
+    MIN(mr.value) as min_value,
+    MAX(mr.value) as max_value
+  FROM meter_readings mr
+  JOIN meters m ON mr.meter_id = m.id
+  WHERE m.apartment_id = ?
+    AND mr.timestamp >= ?
+    AND mr.timestamp <= ?
+    AND mr.meter_id IS NOT NULL
+  GROUP BY strftime('%Y-%m', mr.timestamp), mr.meter_id
+  ORDER BY month ASC, m.meter_type ASC, m.name ASC
+`);
+
 const getMonthlyConsumptionBySubtype = db.prepare(`
   WITH monthly_meter_data AS (
     SELECT
@@ -916,6 +935,7 @@ module.exports = {
     getDailyConsumptionByMeter,
     getWeeklyConsumptionByMeter,
     getMonthlyConsumptionByMeter,
+    getMonthlyConsumptionPerMeter,
     // Verbrauchsabfragen mit Subtypen (für getrennte Anzeige)
     getDailyConsumptionBySubtype,
     getWeeklyConsumptionBySubtype,
