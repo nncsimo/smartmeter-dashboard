@@ -1,29 +1,5 @@
 <template>
     <div class="monthly-chart">
-        <!-- Year-over-year comparison banner for the most recent month -->
-        <div v-if="yoyBanner.length" class="monthly-chart__yoy">
-            <h3 class="monthly-chart__yoy-title">
-                Vergleich zum Vorjahr — {{ formatMonth(latestMonth) }}
-            </h3>
-            <div class="monthly-chart__yoy-cards">
-                <div
-                    v-for="c in yoyBanner"
-                    :key="c.type"
-                    class="monthly-chart__yoy-card"
-                    :class="c.pct <= 0 ? 'monthly-chart__yoy-card--less' : 'monthly-chart__yoy-card--more'"
-                >
-                    <span class="monthly-chart__yoy-dot" :style="{ background: c.color }" />
-                    <span class="monthly-chart__yoy-name">{{ c.label }}</span>
-                    <span class="monthly-chart__yoy-pct">
-                        {{ c.pct <= 0 ? '↓' : '↑' }} {{ Math.abs(c.pct) }}&thinsp;%
-                    </span>
-                    <span class="monthly-chart__yoy-sub">
-                        als {{ formatMonth(c.prevYearMonth) }}
-                    </span>
-                </div>
-            </div>
-        </div>
-
         <!-- Per-type bar charts -->
         <div v-for="chart in charts" :key="chart.type" class="monthly-chart__block">
             <div class="monthly-chart__title">
@@ -73,24 +49,10 @@ const displayLabels = computed(() =>
     })
 )
 
-function formatMonth(ym) {
-    if (!ym) return ''
-    const [year, month] = ym.split('-')
-    return new Date(parseInt(year), parseInt(month) - 1)
-        .toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })
-}
-
-// Most recent month that actually has data
-const latestMonth = computed(() => {
-    const dataMonths = props.rows.map(r => r.month).sort()
-    return dataMonths.length ? dataMonths[dataMonths.length - 1] : null
-})
 
 // Build one chart entry per unique (meter_type, meter_id) combination,
 // sorted by TYPE_ORDER then by meter_name.
 const charts = computed(() => {
-    const lm = latestMonth.value
-
     // Collect unique series keys in stable order
     const seen = new Map() // key → { type, meter_id, label }
     for (const type of TYPE_ORDER) {
@@ -129,27 +91,11 @@ const charts = computed(() => {
         const bgColors  = labels.value.map(() => meta.bg)
         const bdrColors = labels.value.map(() => meta.color)
 
-        // Year-over-year for latest month
-        let yoy = null
-        if (lm) {
-            const [year, month] = lm.split('-')
-            const prevYearMonth = `${parseInt(year) - 1}-${month}`
-            const curr = valueMap[lm] ?? null
-            const prev = valueMap[prevYearMonth] ?? null
-            if (curr !== null && prev !== null && prev > 0) {
-                yoy = {
-                    pct: Math.round(((curr - prev) / prev) * 100),
-                    prevYearMonth,
-                }
-            }
-        }
-
         return {
             type,
             label,
             unit: meta.unit,
             color: meta.color,
-            yoy,
             chartData: {
                 labels: displayLabels.value,
                 datasets: [{
@@ -165,18 +111,6 @@ const charts = computed(() => {
     })
 })
 
-// YoY banner entries — only for types where we have prior-year data
-const yoyBanner = computed(() =>
-    charts.value
-        .filter(c => c.yoy !== null)
-        .map(c => ({
-            type:          c.type,
-            label:         c.label,
-            color:         c.color,
-            pct:           c.yoy.pct,
-            prevYearMonth: c.yoy.prevYearMonth,
-        }))
-)
 
 function buildOptions(chart) {
     return {
@@ -220,74 +154,6 @@ function buildOptions(chart) {
     display: flex;
     flex-direction: column;
     gap: 28px;
-}
-
-/* ── YoY banner ────────────────────────────────────────────────── */
-.monthly-chart__yoy {
-    background: var(--color-main-background);
-    border: 1px solid var(--color-border);
-    border-radius: var(--border-radius-large);
-    padding: 16px 20px;
-}
-
-.monthly-chart__yoy-title {
-    margin: 0 0 12px 0;
-    font-size: 0.85em;
-    font-weight: 600;
-    color: var(--color-text-maxcontrast);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-
-.monthly-chart__yoy-cards {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-}
-
-.monthly-chart__yoy-card {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 8px 14px;
-    border-radius: var(--border-radius-large);
-    font-size: 0.88em;
-    flex-shrink: 0;
-}
-
-.monthly-chart__yoy-card--less {
-    background: rgba(52, 168, 83, 0.12);
-    border: 1px solid rgba(52, 168, 83, 0.35);
-}
-
-.monthly-chart__yoy-card--more {
-    background: rgba(224, 60, 44, 0.1);
-    border: 1px solid rgba(224, 60, 44, 0.3);
-}
-
-.monthly-chart__yoy-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-}
-
-.monthly-chart__yoy-name {
-    font-weight: 600;
-    color: var(--color-main-text);
-}
-
-.monthly-chart__yoy-pct {
-    font-weight: 700;
-    font-size: 1.05em;
-}
-
-.monthly-chart__yoy-card--less .monthly-chart__yoy-pct { color: #34a853; }
-.monthly-chart__yoy-card--more .monthly-chart__yoy-pct { color: #e03c2c; }
-
-.monthly-chart__yoy-sub {
-    color: var(--color-text-maxcontrast);
-    font-size: 0.92em;
 }
 
 /* ── Per-type chart blocks ─────────────────────────────────────── */
