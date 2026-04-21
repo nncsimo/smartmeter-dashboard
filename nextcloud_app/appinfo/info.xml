@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+    <id>smartmeter_dashboard</id>
+    <name>Smartmeter</name>
+    <summary>Smartmeter dashboard for Musterhaus</summary>
+    <description><![CDATA[Monitor heat, cold water and hot water consumption across all apartments. Provides role-based access for tenants, owners and administrators.]]></description>
+    <version>1.0.0</version>
+    <licence>agpl</licence>
+    <author>Nils Cosmus</author>
+    <namespace>SmartmeterDashboard</namespace>
+    <category>monitoring</category>
+    <dependencies>
+        <nextcloud min-version="32" max-version="32"/>
+    </dependencies>
+    <navigations>
+        <navigation>
+            <name>Smartmeter</name>
+            <route>smartmeter_dashboard.page.index</route>
+            <order>10</order>
+            <icon>app.svg</icon>
+        </navigation>
+    </navigations>
+</info>
