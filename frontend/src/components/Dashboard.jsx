@@ -7,7 +7,6 @@ import { useTheme } from '../contexts/ThemeContext';
 import DarkModeToggle from './DarkModeToggle';
 import ExportButtons from './ExportButtons';
 import Inbox from './Inbox';
-import ConsumptionForecast from './ConsumptionForecast';
 import PropTypes from 'prop-types'; 
 
 Dashboard.propTypes = {
@@ -141,7 +140,7 @@ export default function Dashboard({ user, token, onLogout, apiUrl }) {
         }}>
           <div>
             <h1 style={{ fontSize: '28px', fontWeight: '700', color: theme.text.primary, marginBottom: '4px' }}>
-              Smart Meter Dashboard
+              Verbrauchsübersicht
             </h1>
             <p style={{ color: theme.text.secondary, fontSize: '14px' }}>
               Willkommen, {currentUser.name}
@@ -276,160 +275,107 @@ export default function Dashboard({ user, token, onLogout, apiUrl }) {
 		  </select>
 		)}
 
-        {/* Aktuelle Werte */}
+        {/* Zählerstände als kompakte Liste */}
         {currentReadings && (
           <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: '20px',
-            marginBottom: '24px'
+            background: theme.bg.secondary,
+            borderRadius: '16px',
+            padding: '20px',
+            marginBottom: '24px',
+            boxShadow: theme.shadow
           }}>
-            {/* Wärme */}
-            <div style={{
-              background: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
-              borderRadius: '16px',
-              padding: '24px',
-              color: 'white',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px' }}>
-                <Flame size={24} style={{ marginRight: '12px' }} />
-                <h3 style={{ fontSize: '18px', fontWeight: '600' }}>Wärme</h3>
-              </div>
-              <p style={{ fontSize: '32px', fontWeight: '700' }}>
-                {currentReadings.heat ? `${currentReadings.heat.value.toFixed(2)} ${currentReadings.heat.unit}` : 'N/A'}
-              </p>
-              <p style={{ fontSize: '14px', opacity: 0.9, marginTop: '8px' }}>
-                {currentReadings.heat && new Date(currentReadings.heat.timestamp).toLocaleString('de-DE')}
-              </p>
+            <h2 style={{ fontSize: '16px', fontWeight: '600', color: theme.text.secondary, marginBottom: '16px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Zählerstände
+            </h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+
+              {/* Wärme */}
+              {currentReadings.heat && (
+                <div style={{ display: 'flex', alignItems: 'center', padding: '10px 12px', borderRadius: '8px', background: theme.bg.card }}>
+                  <Flame size={18} style={{ color: '#f5576c', marginRight: '12px', flexShrink: 0 }} />
+                  <span style={{ flex: 1, fontSize: '14px', fontWeight: '500', color: theme.text.primary }}>Wärme</span>
+                  <span style={{ fontSize: '15px', fontWeight: '700', color: theme.text.primary, marginRight: '16px' }}>
+                    {currentReadings.heat.value.toFixed(2)} {currentReadings.heat.unit}
+                  </span>
+                  <span style={{ fontSize: '12px', color: theme.text.secondary }}>
+                    {new Date(currentReadings.heat.timestamp).toLocaleString('de-DE')}
+                  </span>
+                </div>
+              )}
+
+              {/* Kaltwasser */}
+              {currentReadings.meters && currentReadings.meters.filter(m => m.meter_type === 'water_cold' && m.value !== null).length > 1 ? (
+                currentReadings.meters
+                  .filter(m => m.meter_type === 'water_cold' && m.value !== null)
+                  .map((meter, index) => (
+                    <div key={meter.meter_id || index} style={{ display: 'flex', alignItems: 'center', padding: '10px 12px', borderRadius: '8px', background: theme.bg.card }}>
+                      <Droplets size={18} style={{ color: '#4facfe', marginRight: '12px', flexShrink: 0 }} />
+                      <span style={{ flex: 1, fontSize: '14px', fontWeight: '500', color: theme.text.primary }}>
+                        {meter.meter_name || `Kaltwasser ${meter.subtype || ''}`}
+                      </span>
+                      <span style={{ fontSize: '15px', fontWeight: '700', color: theme.text.primary, marginRight: '16px' }}>
+                        {meter.value.toFixed(2)} {meter.unit || 'm³'}
+                      </span>
+                      <span style={{ fontSize: '12px', color: theme.text.secondary }}>
+                        {meter.timestamp && new Date(meter.timestamp).toLocaleString('de-DE')}
+                      </span>
+                    </div>
+                  ))
+              ) : (
+                currentReadings.water_cold && (
+                  <div style={{ display: 'flex', alignItems: 'center', padding: '10px 12px', borderRadius: '8px', background: theme.bg.card }}>
+                    <Droplets size={18} style={{ color: '#4facfe', marginRight: '12px', flexShrink: 0 }} />
+                    <span style={{ flex: 1, fontSize: '14px', fontWeight: '500', color: theme.text.primary }}>Kaltwasser</span>
+                    <span style={{ fontSize: '15px', fontWeight: '700', color: theme.text.primary, marginRight: '16px' }}>
+                      {currentReadings.water_cold.value.toFixed(2)} {currentReadings.water_cold.unit}
+                    </span>
+                    <span style={{ fontSize: '12px', color: theme.text.secondary }}>
+                      {new Date(currentReadings.water_cold.timestamp).toLocaleString('de-DE')}
+                    </span>
+                  </div>
+                )
+              )}
+
+              {/* Warmwasser */}
+              {currentReadings.meters && currentReadings.meters.filter(m => m.meter_type === 'water_hot' && m.value !== null).length > 1 ? (
+                currentReadings.meters
+                  .filter(m => m.meter_type === 'water_hot' && m.value !== null)
+                  .map((meter, index) => (
+                    <div key={meter.meter_id || index} style={{ display: 'flex', alignItems: 'center', padding: '10px 12px', borderRadius: '8px', background: theme.bg.card }}>
+                      <Droplets size={18} style={{ color: '#fa709a', marginRight: '12px', flexShrink: 0 }} />
+                      <span style={{ flex: 1, fontSize: '14px', fontWeight: '500', color: theme.text.primary }}>
+                        {meter.meter_name || `Warmwasser ${meter.subtype || ''}`}
+                      </span>
+                      <span style={{ fontSize: '15px', fontWeight: '700', color: theme.text.primary, marginRight: '16px' }}>
+                        {meter.value.toFixed(2)} {meter.unit || 'm³'}
+                      </span>
+                      <span style={{ fontSize: '12px', color: theme.text.secondary }}>
+                        {meter.timestamp && new Date(meter.timestamp).toLocaleString('de-DE')}
+                      </span>
+                    </div>
+                  ))
+              ) : (
+                currentReadings.water_hot && (
+                  <div style={{ display: 'flex', alignItems: 'center', padding: '10px 12px', borderRadius: '8px', background: theme.bg.card }}>
+                    <Droplets size={18} style={{ color: '#fa709a', marginRight: '12px', flexShrink: 0 }} />
+                    <span style={{ flex: 1, fontSize: '14px', fontWeight: '500', color: theme.text.primary }}>Warmwasser</span>
+                    <span style={{ fontSize: '15px', fontWeight: '700', color: theme.text.primary, marginRight: '16px' }}>
+                      {currentReadings.water_hot.value.toFixed(2)} {currentReadings.water_hot.unit}
+                    </span>
+                    <span style={{ fontSize: '12px', color: theme.text.secondary }}>
+                      {new Date(currentReadings.water_hot.timestamp).toLocaleString('de-DE')}
+                    </span>
+                  </div>
+                )
+              )}
+
             </div>
-
-            {/* Kaltwasser - Einzelne Zähler anzeigen wenn vorhanden */}
-            {currentReadings.meters && currentReadings.meters.filter(m => m.meter_type === 'water_cold' && m.value !== null).length > 1 ? (
-              // Mehrere Kaltwasserzähler - einzeln anzeigen
-              currentReadings.meters
-                .filter(m => m.meter_type === 'water_cold' && m.value !== null)
-                .map((meter, index) => {
-                  const colors = [
-                    'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
-                    'linear-gradient(135deg, #0099cc 0%, #4facfe 100%)',
-                    'linear-gradient(135deg, #006699 0%, #0099cc 100%)'
-                  ];
-                  return (
-                    <div key={meter.meter_id || index} style={{
-                      background: colors[index % colors.length],
-                      borderRadius: '16px',
-                      padding: '24px',
-                      color: 'white',
-                      boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px' }}>
-                        <Droplets size={24} style={{ marginRight: '12px' }} />
-                        <h3 style={{ fontSize: '18px', fontWeight: '600' }}>
-                          {meter.meter_name || `Kaltwasser ${meter.subtype || ''}`}
-                        </h3>
-                      </div>
-                      <p style={{ fontSize: '32px', fontWeight: '700' }}>
-                        {`${meter.value.toFixed(2)} ${meter.unit || 'm³'}`}
-                      </p>
-                      <p style={{ fontSize: '14px', opacity: 0.9, marginTop: '8px' }}>
-                        {meter.timestamp && new Date(meter.timestamp).toLocaleString('de-DE')}
-                      </p>
-                    </div>
-                  );
-                })
-            ) : (
-              // Ein Kaltwasserzähler oder aggregiert
-              <div style={{
-                background: 'linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)',
-                borderRadius: '16px',
-                padding: '24px',
-                color: 'white',
-                boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px' }}>
-                  <Droplets size={24} style={{ marginRight: '12px' }} />
-                  <h3 style={{ fontSize: '18px', fontWeight: '600' }}>Kaltwasser</h3>
-                </div>
-                <p style={{ fontSize: '32px', fontWeight: '700' }}>
-                  {currentReadings.water_cold ? `${currentReadings.water_cold.value.toFixed(2)} ${currentReadings.water_cold.unit}` : 'N/A'}
-                </p>
-                <p style={{ fontSize: '14px', opacity: 0.9, marginTop: '8px' }}>
-                  {currentReadings.water_cold && new Date(currentReadings.water_cold.timestamp).toLocaleString('de-DE')}
-                </p>
-              </div>
-            )}
-
-            {/* Warmwasser - Einzelne Zähler anzeigen wenn vorhanden */}
-            {currentReadings.meters && currentReadings.meters.filter(m => m.meter_type === 'water_hot' && m.value !== null).length > 1 ? (
-              // Mehrere Warmwasserzähler - einzeln anzeigen
-              currentReadings.meters
-                .filter(m => m.meter_type === 'water_hot' && m.value !== null)
-                .map((meter, index) => {
-                  const colors = [
-                    'linear-gradient(135deg, #fa709a 0%, #fee140 100%)',
-                    'linear-gradient(135deg, #f5a623 0%, #fa709a 100%)',
-                    'linear-gradient(135deg, #e67e22 0%, #f5a623 100%)'
-                  ];
-                  return (
-                    <div key={meter.meter_id || index} style={{
-                      background: colors[index % colors.length],
-                      borderRadius: '16px',
-                      padding: '24px',
-                      color: 'white',
-                      boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px' }}>
-                        <Droplets size={24} style={{ marginRight: '12px' }} />
-                        <h3 style={{ fontSize: '18px', fontWeight: '600' }}>
-                          {meter.meter_name || `Warmwasser ${meter.subtype || ''}`}
-                        </h3>
-                      </div>
-                      <p style={{ fontSize: '32px', fontWeight: '700' }}>
-                        {`${meter.value.toFixed(2)} ${meter.unit || 'm³'}`}
-                      </p>
-                      <p style={{ fontSize: '14px', opacity: 0.9, marginTop: '8px' }}>
-                        {meter.timestamp && new Date(meter.timestamp).toLocaleString('de-DE')}
-                      </p>
-                    </div>
-                  );
-                })
-            ) : (
-              // Ein Warmwasserzähler oder aggregiert
-              <div style={{
-                background: 'linear-gradient(135deg, #fa709a 0%, #fee140 100%)',
-                borderRadius: '16px',
-                padding: '24px',
-                color: 'white',
-                boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', marginBottom: '12px' }}>
-                  <Droplets size={24} style={{ marginRight: '12px' }} />
-                  <h3 style={{ fontSize: '18px', fontWeight: '600' }}>Warmwasser</h3>
-                </div>
-                <p style={{ fontSize: '32px', fontWeight: '700' }}>
-                  {currentReadings.water_hot ? `${currentReadings.water_hot.value.toFixed(2)} ${currentReadings.water_hot.unit}` : 'N/A'}
-                </p>
-                <p style={{ fontSize: '14px', opacity: 0.9, marginTop: '8px' }}>
-                  {currentReadings.water_hot && new Date(currentReadings.water_hot.timestamp).toLocaleString('de-DE')}
-                </p>
-              </div>
-            )}
           </div>
         )}
 
         {/* Monatsvergleich */}
         {selectedApartment && monthlyComparison && (
           <MonthlyComparison comparison={monthlyComparison} />
-        )}
-
-        {/* Verbrauchsprognose */}
-        {selectedApartment && (
-          <ConsumptionForecast
-            apartmentId={selectedApartment}
-            token={token}
-            apiUrl={apiUrl}
-          />
         )}
 
         {/* Export-Buttons */}

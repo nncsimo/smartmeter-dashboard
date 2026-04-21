@@ -1432,50 +1432,19 @@ router.get('/consumption/:apartmentId/monthly-comparison', authenticateToken, ch
 });
 
 function getMonthConsumption(apartmentId, year, month) {
-  const monthStr = `${year}-${month.toString().padStart(2, '0')}`;
   const startDate = new Date(year, month - 1, 1).toISOString();
   const endDate = new Date(year, month, 0, 23, 59, 59).toISOString();
 
-  // Versuche zuerst die neue Methode mit meter_id (korrekt pro Zähler)
-  const readingsWithMeterId = dbFunctions.getReadingsByApartmentAndDateRangeWithMeterId.all(
-    apartmentId,
-    startDate,
-    endDate
-  );
+  // Gleiche Methode wie der Chart: MAX-MIN pro Zähler, dann summiert
+  const rows = dbFunctions.getMonthlyConsumptionByMeter.all(apartmentId, startDate, endDate);
 
-  if (readingsWithMeterId && readingsWithMeterId.length > 0) {
-    const consumption = {
-      heat: 0,
-      water_cold: 0,
-      water_hot: 0
-    };
-
-    // Gruppiere Readings nach meter_id
-    const readingsByMeter = {};
-    readingsWithMeterId.forEach(r => {
-      if (!readingsByMeter[r.meter_id]) {
-        readingsByMeter[r.meter_id] = {
-          meter_type: r.meter_type,
-          readings: []
-        };
-      }
-      readingsByMeter[r.meter_id].readings.push(r);
-    });
-
-    // Berechne Verbrauch pro Zähler und summiere nach meter_type
-    Object.values(readingsByMeter).forEach(meterData => {
-      const readings = meterData.readings;
-      if (readings.length >= 2) {
-        readings.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-        const firstReading = readings[0].value;
-        const lastReading = readings[readings.length - 1].value;
-        const meterConsumption = lastReading - firstReading;
-        if (meterConsumption > 0) {
-          consumption[meterData.meter_type] += meterConsumption;
-        }
+  if (rows && rows.length > 0) {
+    const consumption = { heat: 0, water_cold: 0, water_hot: 0 };
+    rows.forEach(r => {
+      if (consumption[r.meter_type] !== undefined) {
+        consumption[r.meter_type] += r.consumption;
       }
     });
-
     return consumption;
   }
 
@@ -1490,19 +1459,12 @@ function getMonthConsumption(apartmentId, year, month) {
     return null;
   }
 
-  const consumption = {
-    heat: 0,
-    water_cold: 0,
-    water_hot: 0
-  };
-
+  const consumption = { heat: 0, water_cold: 0, water_hot: 0 };
   ['heat', 'water_cold', 'water_hot'].forEach(meterType => {
     const typeReadings = readings.filter(r => r.meter_type === meterType);
     if (typeReadings.length >= 2) {
       typeReadings.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-      const firstReading = typeReadings[0].value;
-      const lastReading = typeReadings[typeReadings.length - 1].value;
-      consumption[meterType] = lastReading - firstReading;
+      consumption[meterType] = typeReadings[typeReadings.length - 1].value - typeReadings[0].value;
     }
   });
 
