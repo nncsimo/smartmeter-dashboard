@@ -5,28 +5,41 @@
                 <span class="ms__dot" :style="{ background: item.color }" />
                 <div class="ms__header-text">
                     <span class="ms__label">{{ item.label }}</span>
-                    <span class="ms__month">{{ formatMonth(latestMonth) }}</span>
+                    <span class="ms__month">{{ formatMonth(displayMonth) }}</span>
                 </div>
             </div>
             <div class="ms__value">
-                {{ item.type === 'heat' ? item.current.toFixed(0) : item.current.toFixed(3) }}
+                {{ fmtVal(item.current, item.unit) }}
                 <span class="ms__unit">{{ item.unit }}</span>
             </div>
             <div class="ms__comps">
-                <div v-if="item.prevMonthPct !== null"
+                <!-- vs. Vormonat -->
+                <div v-if="item.prevMonth !== null"
                      class="ms__comp"
-                     :class="item.prevMonthPct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
-                    <span class="ms__comp-pct">{{ item.prevMonthPct <= 0 ? '↓' : '↑' }} {{ Math.abs(item.prevMonthPct) }}&thinsp;%</span>
+                     :class="item.prevMonth.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
+                    <span class="ms__comp-pct">
+                        {{ item.prevMonth.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.prevMonth.pct) }}&thinsp;%
+                    </span>
+                    <span class="ms__comp-abs">{{ fmtDiff(item.prevMonth.diff, item.unit) }} {{ item.unit }}</span>
                     <span class="ms__comp-ref">vs. {{ formatMonth(prevMonth) }}</span>
                 </div>
-                <div v-if="item.prevYearPct !== null"
+                <div v-else class="ms__comp ms__comp--na">
+                    keine Daten für {{ formatMonth(prevMonth) }}
+                </div>
+
+                <!-- vs. Vorjahr -->
+                <div v-if="item.prevYear !== null"
                      class="ms__comp"
-                     :class="item.prevYearPct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
-                    <span class="ms__comp-pct">{{ item.prevYearPct <= 0 ? '↓' : '↑' }} {{ Math.abs(item.prevYearPct) }}&thinsp;%</span>
+                     :class="item.prevYear.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
+                    <span class="ms__comp-pct">
+                        {{ item.prevYear.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.prevYear.pct) }}&thinsp;%
+                    </span>
+                    <span class="ms__comp-abs">{{ fmtDiff(item.prevYear.diff, item.unit) }} {{ item.unit }}</span>
                     <span class="ms__comp-ref">vs. {{ formatMonth(prevYearMonth) }}</span>
                 </div>
-                <span v-if="item.prevMonthPct === null && item.prevYearPct === null"
-                      class="ms__comp-na">keine Vergleichsdaten</span>
+                <div v-else class="ms__comp ms__comp--na">
+                    keine Daten für {{ formatMonth(prevYearMonth) }}
+                </div>
             </div>
         </div>
     </div>
@@ -36,7 +49,6 @@
 import { computed } from 'vue'
 
 const props = defineProps({
-    // Same rows as MonthlyChart: [{ month, meter_id, meter_type, consumption }, ...]
     rows: { type: Array, required: true },
 })
 
@@ -47,60 +59,77 @@ const TYPE_META = {
     water_cold: { label: 'Kaltwasser', unit: 'm³',  color: '#2c82c9' },
 }
 
-const latestMonth = computed(() => {
+// Last completed calendar month (month before today)
+const lastCompletedMonth = computed(() => {
+    const now = new Date()
+    const d = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+})
+
+// Use last completed month if we have data, otherwise fall back to most recent month in data
+const displayMonth = computed(() => {
     const months = [...new Set(props.rows.map(r => r.month))].sort()
-    return months.length ? months[months.length - 1] : null
+    if (!months.length) return null
+    return months.includes(lastCompletedMonth.value)
+        ? lastCompletedMonth.value
+        : months[months.length - 1]
 })
 
 const prevMonth = computed(() => {
-    if (!latestMonth.value) return null
-    const [y, m] = latestMonth.value.split('-').map(Number)
+    if (!displayMonth.value) return null
+    const [y, m] = displayMonth.value.split('-').map(Number)
     const d = new Date(y, m - 2, 1)
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 })
 
 const prevYearMonth = computed(() => {
-    if (!latestMonth.value) return null
-    const [y, m] = latestMonth.value.split('-')
+    if (!displayMonth.value) return null
+    const [y, m] = displayMonth.value.split('-')
     return `${parseInt(y) - 1}-${m}`
 })
 
 function aggregateByType(month) {
     const totals = {}
+    if (!month) return totals
     props.rows.filter(r => r.month === month).forEach(r => {
         totals[r.meter_type] = (totals[r.meter_type] || 0) + parseFloat(r.consumption || 0)
     })
     return totals
 }
 
+function comparison(current, refVal) {
+    if (refVal == null || refVal === 0) return null
+    return {
+        pct:  Math.round(((current - refVal) / refVal) * 100),
+        diff: current - refVal,
+    }
+}
+
 const items = computed(() => {
-    if (!latestMonth.value) return []
-    const curr = aggregateByType(latestMonth.value)
-    const prev = aggregateByType(prevMonth.value)
+    if (!displayMonth.value) return []
+    const curr  = aggregateByType(displayMonth.value)
+    const prev  = aggregateByType(prevMonth.value)
     const prevY = aggregateByType(prevYearMonth.value)
 
     return TYPE_ORDER
         .filter(type => curr[type] != null)
-        .map(type => {
-            const meta = TYPE_META[type]
-            const current = curr[type]
-            const prevMonthVal = prev[type] ?? null
-            const prevYearVal = prevY[type] ?? null
-            return {
-                type,
-                label: meta.label,
-                unit: meta.unit,
-                color: meta.color,
-                current,
-                prevMonthPct: prevMonthVal > 0
-                    ? Math.round(((current - prevMonthVal) / prevMonthVal) * 100)
-                    : null,
-                prevYearPct: prevYearVal > 0
-                    ? Math.round(((current - prevYearVal) / prevYearVal) * 100)
-                    : null,
-            }
-        })
+        .map(type => ({
+            type,
+            ...TYPE_META[type],
+            current:   curr[type],
+            prevMonth: comparison(curr[type], prev[type] ?? null),
+            prevYear:  comparison(curr[type], prevY[type] ?? null),
+        }))
 })
+
+function fmtVal(val, unit) {
+    return unit === 'kWh' ? val.toFixed(0) : val.toFixed(3)
+}
+
+function fmtDiff(diff, unit) {
+    const abs = unit === 'kWh' ? Math.abs(diff).toFixed(0) : Math.abs(diff).toFixed(3)
+    return diff >= 0 ? `+${abs}` : `−${abs}`
+}
 
 function formatMonth(ym) {
     if (!ym) return ''
@@ -119,7 +148,7 @@ function formatMonth(ym) {
 }
 
 .ms__tile {
-    flex: 1 1 200px;
+    flex: 1 1 220px;
     background: var(--color-main-background);
     border: 1px solid var(--color-border);
     border-radius: var(--border-radius-large);
@@ -178,31 +207,43 @@ function formatMonth(ym) {
 .ms__comps {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
 }
 
 .ms__comp {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    align-items: baseline;
+    gap: 5px;
     font-size: 0.82em;
+    flex-wrap: wrap;
 }
 
 .ms__comp-pct {
     font-weight: 700;
-    min-width: 52px;
+    min-width: 48px;
+    white-space: nowrap;
 }
 
 .ms__comp--less .ms__comp-pct { color: #34a853; }
 .ms__comp--more .ms__comp-pct { color: #e03c2c; }
 
-.ms__comp-ref {
-    color: var(--color-text-maxcontrast);
+.ms__comp-abs {
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--color-main-text);
 }
 
-.ms__comp-na {
-    font-size: 0.78em;
+.ms__comp--less .ms__comp-abs { color: #34a853; }
+.ms__comp--more .ms__comp-abs { color: #e03c2c; }
+
+.ms__comp-ref {
+    color: var(--color-text-maxcontrast);
+    white-space: nowrap;
+}
+
+.ms__comp--na {
     color: var(--color-text-maxcontrast);
     font-style: italic;
+    font-size: 0.9em;
 }
 </style>
