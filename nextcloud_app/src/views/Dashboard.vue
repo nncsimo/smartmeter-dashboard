@@ -27,20 +27,31 @@
             <div v-else-if="readingsError" class="sm-error">{{ readingsError }}</div>
 
             <template v-else>
-                <!-- Current reading cards -->
-                <h3 v-if="currentReadings.length" class="sm-section-heading">Zählerstände</h3>
-                <div v-if="currentReadings.length" class="sm-readings">
-                    <ReadingCard
-                        v-for="reading in currentReadings"
-                        :key="reading.meter_type"
-                        :reading="reading"
-                    />
+                <!-- Current readings — list view -->
+                <h3 v-if="currentMeters.length" class="sm-section-heading">Zählerstände</h3>
+                <div v-if="currentMeters.length" class="sm-list">
+                    <div
+                        v-for="meter in currentMeters"
+                        :key="meter.meter_id ?? meter.meter_type"
+                        class="sm-list__row"
+                    >
+                        <span class="sm-list__bar" :style="{ background: TYPE_COLOR[meter.meter_type] }" />
+                        <component :is="TYPE_ICON[meter.meter_type]" :size="18" class="sm-list__icon"
+                                   :style="{ color: TYPE_COLOR[meter.meter_type] }" />
+                        <span class="sm-list__name">{{ meter.meter_name || TYPE_LABEL[meter.meter_type] }}</span>
+                        <span class="sm-list__value">
+                            {{ formatValue(meter) }}
+                            <span class="sm-list__unit">{{ meter.unit }}</span>
+                        </span>
+                        <span class="sm-list__time">{{ formatTime(meter.timestamp) }}</span>
+                    </div>
                 </div>
                 <p v-else class="sm-empty">Keine aktuellen Messwerte vorhanden.</p>
 
-                <!-- Monthly consumption chart -->
+                <!-- Monthly consumption -->
                 <div v-if="monthlyRows.length" class="sm-chart-section">
                     <h3>Monatlicher Verbrauch</h3>
+                    <MonthlySummary :rows="monthlyRows" />
                     <MonthlyChart :rows="monthlyRows" />
                 </div>
                 <p v-else class="sm-empty">Keine Verbrauchsdaten vorhanden.</p>
@@ -52,26 +63,44 @@
 <script setup>
 import { ref, watch, onMounted } from 'vue'
 import { NcLoadingIcon } from '@nextcloud/vue'
+import FireIcon from 'vue-material-design-icons/Fire.vue'
+import WaterIcon from 'vue-material-design-icons/Water.vue'
+import WaterPumpIcon from 'vue-material-design-icons/WaterPump.vue'
 import { useAuthStore } from '../stores/auth.js'
 import { useApi } from '../composables/useApi.js'
-import ReadingCard from '../components/ReadingCard.vue'
+import MonthlySummary from '../components/MonthlySummary.vue'
 import MonthlyChart from '../components/MonthlyChart.vue'
 
 const authStore = useAuthStore()
 const api = useApi()
 
+const TYPE_ORDER = ['heat', 'water_hot', 'water_cold']
+const TYPE_LABEL = { heat: 'Wärme', water_hot: 'Warmwasser', water_cold: 'Kaltwasser' }
+const TYPE_COLOR = { heat: '#e05c2c', water_hot: '#e0952c', water_cold: '#2c82c9' }
+const TYPE_ICON  = { heat: FireIcon, water_hot: WaterPumpIcon, water_cold: WaterIcon }
+
 const apartments = ref([])
 const selectedApartmentId = ref(null)
-
-// Flat array built from the { heat, water_cold, water_hot } response object
-const currentReadings = ref([])
-// Raw rows from /monthly: [{ month, meter_type, consumption }, ...]
+const currentMeters = ref([])
 const monthlyRows = ref([])
 
 const loadingApartments = ref(false)
 const loadingReadings = ref(false)
 const apartmentsError = ref(null)
 const readingsError = ref(null)
+
+function formatValue(meter) {
+    const v = meter.value ?? 0
+    return meter.unit === 'kWh' ? v.toFixed(1) : v.toFixed(3)
+}
+
+function formatTime(ts) {
+    if (!ts) return ''
+    return new Date(ts).toLocaleString('de-DE', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+    })
+}
 
 async function loadApartments() {
     loadingApartments.value = true
@@ -90,7 +119,7 @@ async function loadApartments() {
 async function loadReadings(apartmentId) {
     loadingReadings.value = true
     readingsError.value = null
-    currentReadings.value = []
+    currentMeters.value = []
     monthlyRows.value = []
     try {
         const [current, monthly] = await Promise.all([
@@ -98,13 +127,20 @@ async function loadReadings(apartmentId) {
             api.get(`/api/consumption/${apartmentId}/monthly-per-meter`),
         ])
 
-        // current returns { heat: {...}, water_cold: {...}, water_hot: {...}, meters: [...] }
-        // Convert to a flat array for ReadingCard
-        currentReadings.value = ['heat', 'water_cold', 'water_hot']
-            .filter(type => current[type] != null)
-            .map(type => ({ ...current[type], meter_type: type }))
+        // Use individual meter list when available, fall back to aggregated types
+        if (current.meters?.length) {
+            currentMeters.value = [...current.meters]
+                .filter(m => m.value !== null)
+                .sort((a, b) =>
+                    TYPE_ORDER.indexOf(a.meter_type) - TYPE_ORDER.indexOf(b.meter_type) ||
+                    (a.meter_name || '').localeCompare(b.meter_name || '')
+                )
+        } else {
+            currentMeters.value = TYPE_ORDER
+                .filter(type => current[type] != null)
+                .map(type => ({ ...current[type], meter_type: type }))
+        }
 
-        // monthly returns [{ month, meter_type, consumption }, ...]
         monthlyRows.value = Array.isArray(monthly) ? monthly : []
     } catch (e) {
         readingsError.value = e.message
@@ -165,7 +201,7 @@ onMounted(loadApartments)
 }
 
 .sm-section-heading {
-    margin: 0 0 12px 0;
+    margin: 0 0 10px 0;
     font-size: 1em;
     font-weight: 600;
     color: var(--color-text-maxcontrast);
@@ -173,13 +209,68 @@ onMounted(loadApartments)
     letter-spacing: 0.05em;
 }
 
-.sm-readings {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 16px;
+/* ── Current readings list ─────────────────────────────────── */
+.sm-list {
+    background: var(--color-main-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-large);
+    overflow: hidden;
     margin-bottom: 32px;
 }
 
+.sm-list__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.sm-list__row:last-child {
+    border-bottom: none;
+}
+
+.sm-list__bar {
+    width: 3px;
+    height: 32px;
+    border-radius: 2px;
+    flex-shrink: 0;
+}
+
+.sm-list__icon {
+    flex-shrink: 0;
+    opacity: 0.8;
+}
+
+.sm-list__name {
+    flex: 1;
+    font-size: 0.9em;
+    font-weight: 500;
+    color: var(--color-main-text);
+}
+
+.sm-list__value {
+    font-size: 1.05em;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.sm-list__unit {
+    font-size: 0.75em;
+    font-weight: 400;
+    color: var(--color-text-maxcontrast);
+    margin-left: 2px;
+}
+
+.sm-list__time {
+    font-size: 0.78em;
+    color: var(--color-text-maxcontrast);
+    white-space: nowrap;
+    min-width: 120px;
+    text-align: right;
+}
+
+/* ── Monthly section ───────────────────────────────────────── */
 .sm-chart-section {
     margin-top: 8px;
 }
