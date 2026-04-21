@@ -41,7 +41,7 @@
                 <!-- Monthly consumption chart -->
                 <div v-if="monthlyRows.length" class="sm-chart-section">
                     <h3>Monatlicher Verbrauch</h3>
-                    <MonthlyChart :rows="monthlyRows" :gaps="knownGaps" />
+                    <MonthlyChart :rows="monthlyRows" />
                 </div>
                 <p v-else class="sm-empty">Keine Verbrauchsdaten vorhanden.</p>
             </template>
@@ -67,14 +67,6 @@ const selectedApartmentId = ref(null)
 const currentReadings = ref([])
 // Raw rows from /monthly: [{ month, meter_type, consumption }, ...]
 const monthlyRows = ref([])
-
-// Known data gaps — Pi was offline, readings accumulated in the month it came back.
-// prevMonth: month with partial measured data before the outage
-// gapMonth:  month whose reading captured all accumulated consumption since gapStartDay
-// gapStartDay: last day that had a real reading in prevMonth
-const knownGaps = [
-    { prevMonth: '2026-02', gapMonth: '2026-03', gapStartDay: 17 },
-]
 
 const loadingApartments = ref(false)
 const loadingReadings = ref(false)
@@ -103,7 +95,7 @@ async function loadReadings(apartmentId) {
     try {
         const [current, monthly] = await Promise.all([
             api.get(`/api/readings/${apartmentId}/current`),
-            api.get(`/api/consumption/${apartmentId}/monthly`),
+            api.get(`/api/consumption/${apartmentId}/monthly-per-meter`),
         ])
 
         // current returns { heat: {...}, water_cold: {...}, water_hot: {...}, meters: [...] }
