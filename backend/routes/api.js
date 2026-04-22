@@ -61,6 +61,28 @@ router.get('/apartments/:id', authenticateToken, (req, res) => {
 });
 
 /**
+ * PUT /api/apartments/:id
+ * Wohnung aktualisieren (nur Admin)
+ */
+router.put('/apartments/:id', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    const apartmentId = parseInt(req.params.id);
+    const apartment = dbFunctions.getApartmentById.get(apartmentId);
+    if (!apartment) return res.status(404).json({ error: 'Wohnung nicht gefunden' });
+
+    const name         = req.body.name         !== undefined ? req.body.name         : apartment.name;
+    const description  = req.body.description  !== undefined ? req.body.description  : apartment.description;
+    const floorAreaM2  = req.body.floor_area_m2 !== undefined ? req.body.floor_area_m2 : apartment.floor_area_m2;
+
+    dbFunctions.updateApartment.run(name, description, floorAreaM2, apartmentId);
+    res.json(dbFunctions.getApartmentById.get(apartmentId));
+  } catch (error) {
+    console.error('Fehler beim Aktualisieren der Wohnung:', error);
+    res.status(500).json({ error: 'Serverfehler', message: error.message });
+  }
+});
+
+/**
  * GET /api/apartments/:id/statistics
  * Statistiken für eine Wohnung
  */

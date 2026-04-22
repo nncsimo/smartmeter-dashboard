@@ -198,10 +198,13 @@ const updateUserPassword = db.prepare('UPDATE users SET password = ?, must_chang
 const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
 const updateUserPreferences = db.prepare('UPDATE users SET receive_consumption_reports = ? WHERE id = ?');
 
+// Migration: add floor_area_m2 if not yet present
+try { db.exec('ALTER TABLE apartments ADD COLUMN floor_area_m2 INTEGER') } catch (_) {}
+
 const getAllApartments = db.prepare('SELECT * FROM apartments ORDER BY id');
 const getApartmentById = db.prepare('SELECT * FROM apartments WHERE id = ?');
 const createApartment = db.prepare('INSERT INTO apartments (name, description) VALUES (?, ?)');
-const updateApartment = db.prepare('UPDATE apartments SET name = ?, description = ? WHERE id = ?');
+const updateApartment = db.prepare('UPDATE apartments SET name = ?, description = ?, floor_area_m2 = ? WHERE id = ?');
 const deleteApartment = db.prepare('DELETE FROM apartments WHERE id = ?');
 
 // User-Apartments Zuordnung
