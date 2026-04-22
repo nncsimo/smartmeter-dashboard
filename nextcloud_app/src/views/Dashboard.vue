@@ -8,7 +8,7 @@
 
         <template v-else>
             <div class="sm-dashboard__header">
-                <h2>Verbrauchsübersicht</h2>
+                <h2 class="sm-dashboard__title">Verbrauchsübersicht</h2>
 
                 <div v-if="authStore.canSeeAll && apartments.length > 1" class="sm-apartment-select">
                     <label for="apartment-select">Wohnung</label>
@@ -51,8 +51,8 @@
                 <!-- Monthly consumption -->
                 <div v-if="monthlyRows.length" class="sm-chart-section">
                     <h3>Monatlicher Verbrauch</h3>
-                    <MonthlySummary :rows="monthlyRows" />
-                    <MonthlyChart :rows="monthlyRows" />
+                    <MonthlySummary :rows="monthlyRows" :floor-area-m2="selectedApartment?.floor_area_m2 ?? null" />
+                    <MonthlyChart :rows="monthlyRows" :floor-area-m2="selectedApartment?.floor_area_m2 ?? null" />
                 </div>
                 <p v-else class="sm-empty">Keine Verbrauchsdaten vorhanden.</p>
             </template>
@@ -61,7 +61,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { NcLoadingIcon } from '@nextcloud/vue'
 import FireIcon from 'vue-material-design-icons/Fire.vue'
 import WaterIcon from 'vue-material-design-icons/Water.vue'
@@ -81,6 +81,7 @@ const TYPE_ICON  = { heat: FireIcon, water_hot: WaterPumpIcon, water_cold: Water
 
 const apartments = ref([])
 const selectedApartmentId = ref(null)
+const selectedApartment = computed(() => apartments.value.find(a => a.id === selectedApartmentId.value) ?? null)
 const currentMeters = ref([])
 const monthlyRows = ref([])
 
@@ -167,10 +168,11 @@ onMounted(loadApartments)
     flex-wrap: wrap;
 }
 
-.sm-dashboard__header h2 {
+.sm-dashboard__title {
     margin: 0;
     font-size: 1.4em;
     font-weight: 600;
+    padding-top: 16px;
 }
 
 .sm-apartment-select {

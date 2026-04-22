@@ -14,31 +14,35 @@
             </div>
             <div class="ms__comps">
                 <!-- vs. Vormonat -->
-                <div v-if="item.prevMonth !== null"
-                     class="ms__comp"
-                     :class="item.prevMonth.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
-                    <span class="ms__comp-pct">
-                        {{ item.prevMonth.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.prevMonth.pct) }}&thinsp;%
-                    </span>
-                    <span class="ms__comp-abs">{{ fmtDiff(item.prevMonth.diff, item.unit) }} {{ item.unit }}</span>
-                    <span class="ms__comp-ref">vs. {{ formatMonth(prevMonth) }}</span>
-                </div>
-                <div v-else class="ms__comp ms__comp--na">
-                    keine Daten für {{ formatMonth(prevMonth) }}
-                </div>
+                <template v-if="item.prevMonth !== null">
+                    <div class="ms__comp" :class="item.prevMonth.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
+                        <span class="ms__comp-pct">{{ item.prevMonth.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.prevMonth.pct) }}&thinsp;%</span>
+                        <span class="ms__comp-abs">{{ fmtDiff(item.prevMonth.diff, item.unit) }}&thinsp;{{ item.unit }}</span>
+                        <span class="ms__comp-ref">vs. {{ formatMonth(prevMonth) }}</span>
+                    </div>
+                </template>
+                <div v-else class="ms__comp ms__comp--na">keine Daten für {{ formatMonth(prevMonth) }}</div>
 
                 <!-- vs. Vorjahr -->
-                <div v-if="item.prevYear !== null"
-                     class="ms__comp"
-                     :class="item.prevYear.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
-                    <span class="ms__comp-pct">
-                        {{ item.prevYear.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.prevYear.pct) }}&thinsp;%
-                    </span>
-                    <span class="ms__comp-abs">{{ fmtDiff(item.prevYear.diff, item.unit) }} {{ item.unit }}</span>
-                    <span class="ms__comp-ref">vs. {{ formatMonth(prevYearMonth) }}</span>
-                </div>
-                <div v-else class="ms__comp ms__comp--na">
-                    keine Daten für {{ formatMonth(prevYearMonth) }}
+                <template v-if="item.prevYear !== null">
+                    <div class="ms__comp" :class="item.prevYear.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
+                        <span class="ms__comp-pct">{{ item.prevYear.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.prevYear.pct) }}&thinsp;%</span>
+                        <span class="ms__comp-abs">{{ fmtDiff(item.prevYear.diff, item.unit) }}&thinsp;{{ item.unit }}</span>
+                        <span class="ms__comp-ref">vs. {{ formatMonth(prevYearMonth) }}</span>
+                    </div>
+                </template>
+                <div v-else class="ms__comp ms__comp--na">keine Daten für {{ formatMonth(prevYearMonth) }}</div>
+
+                <!-- vs. DIN 94680 (nur Wärme und Warmwasser) -->
+                <template v-if="item.din !== null">
+                    <div class="ms__comp" :class="item.din.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
+                        <span class="ms__comp-pct">{{ item.din.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.din.pct) }}&thinsp;%</span>
+                        <span class="ms__comp-abs">{{ fmtDiff(item.din.diff, item.unit) }}&thinsp;{{ item.unit }}</span>
+                        <span class="ms__comp-ref ms__comp-ref--din">vs. Ø DIN 94680</span>
+                    </div>
+                </template>
+                <div v-else-if="item.type !== 'water_cold' && !floorAreaM2" class="ms__comp ms__comp--na">
+                    DIN 94680: Wohnfläche nicht konfiguriert
                 </div>
             </div>
         </div>
@@ -49,7 +53,8 @@
 import { computed } from 'vue'
 
 const props = defineProps({
-    rows: { type: Array, required: true },
+    rows:        { type: Array,  required: true },
+    floorAreaM2: { type: Number, default: null },
 })
 
 const TYPE_ORDER = ['heat', 'water_hot', 'water_cold']
@@ -59,14 +64,35 @@ const TYPE_META = {
     water_cold: { label: 'Kaltwasser', unit: 'm³',  color: '#2c82c9' },
 }
 
-// Last completed calendar month (month before today)
+// DIN 94680 degree-day distribution
+const DEGREE_DAYS = {
+    '09': 30, '10': 80, '11': 120, '12': 160,
+    '01': 170, '02': 150, '03': 130, '04': 80,
+    '05': 40, '06': 40, '07': 40, '08': 40,
+}
+const GT_TOTAL = 1080
+
+function dinMonthlyRef(type, yearMonth, floorAreaM2) {
+    if (!floorAreaM2 || !yearMonth) return null
+    const mm = yearMonth.slice(5, 7)
+    const gt = DEGREE_DAYS[mm] ?? 0
+    if (type === 'heat') {
+        return 80 * floorAreaM2 * gt / GT_TOTAL
+    }
+    if (type === 'water_hot') {
+        const annualKwh = floorAreaM2 <= 80 ? 1110 : 1221
+        return (annualKwh * gt / GT_TOTAL) / 58.15  // kWh → m³
+    }
+    return null
+}
+
+// Last completed calendar month
 const lastCompletedMonth = computed(() => {
     const now = new Date()
     const d = new Date(now.getFullYear(), now.getMonth() - 1, 1)
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 })
 
-// Use last completed month if we have data, otherwise fall back to most recent month in data
 const displayMonth = computed(() => {
     const months = [...new Set(props.rows.map(r => r.month))].sort()
     if (!months.length) return null
@@ -99,10 +125,7 @@ function aggregateByType(month) {
 
 function comparison(current, refVal) {
     if (refVal == null || refVal === 0) return null
-    return {
-        pct:  Math.round(((current - refVal) / refVal) * 100),
-        diff: current - refVal,
-    }
+    return { pct: Math.round(((current - refVal) / refVal) * 100), diff: current - refVal }
 }
 
 const items = computed(() => {
@@ -113,13 +136,18 @@ const items = computed(() => {
 
     return TYPE_ORDER
         .filter(type => curr[type] != null)
-        .map(type => ({
-            type,
-            ...TYPE_META[type],
-            current:   curr[type],
-            prevMonth: comparison(curr[type], prev[type] ?? null),
-            prevYear:  comparison(curr[type], prevY[type] ?? null),
-        }))
+        .map(type => {
+            const current  = curr[type]
+            const dinRef   = dinMonthlyRef(type, displayMonth.value, props.floorAreaM2)
+            return {
+                type,
+                ...TYPE_META[type],
+                current,
+                prevMonth: comparison(current, prev[type] ?? null),
+                prevYear:  comparison(current, prevY[type] ?? null),
+                din:       dinRef !== null ? comparison(current, dinRef) : null,
+            }
+        })
 })
 
 function fmtVal(val, unit) {
@@ -220,7 +248,7 @@ function formatMonth(ym) {
 
 .ms__comp-pct {
     font-weight: 700;
-    min-width: 48px;
+    min-width: 46px;
     white-space: nowrap;
 }
 
@@ -230,7 +258,6 @@ function formatMonth(ym) {
 .ms__comp-abs {
     font-weight: 500;
     white-space: nowrap;
-    color: var(--color-main-text);
 }
 
 .ms__comp--less .ms__comp-abs { color: #34a853; }
@@ -241,9 +268,13 @@ function formatMonth(ym) {
     white-space: nowrap;
 }
 
+.ms__comp-ref--din {
+    font-style: italic;
+}
+
 .ms__comp--na {
     color: var(--color-text-maxcontrast);
     font-style: italic;
-    font-size: 0.9em;
+    font-size: 0.88em;
 }
 </style>
