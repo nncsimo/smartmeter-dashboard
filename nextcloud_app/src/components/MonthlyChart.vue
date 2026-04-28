@@ -19,7 +19,7 @@
                     <span class="monthly-chart__unit">({{ chart.unit }})</span>
                 </template>
             </div>
-            <Bar :data="chart.chartData" :options="buildOptions(chart)" />
+            <Bar :data="chart.chartData" :options="buildOptions(chart)" :plugins="buildPlugins(chart)" />
         </div>
     </div>
 </template>
@@ -34,9 +34,8 @@ import {
     CategoryScale, LinearScale, BarElement,
     Title, Tooltip, Legend,
 } from 'chart.js'
-import ChartDataLabels from 'chartjs-plugin-datalabels'
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ChartDataLabels)
+ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
 const props = defineProps({
     rows:        { type: Array,  required: true },
@@ -186,6 +185,51 @@ function formatVal(val, unit) {
     return unit === 'kWh' ? val.toFixed(0) : val.toFixed(3)
 }
 
+function buildPlugins(chart) {
+    return [{
+        id: `barLabels-${chart.key}`,
+        afterDatasetsDraw(chartInstance) {
+            const { ctx } = chartInstance
+            ctx.save()
+            ctx.font = 'bold 10px sans-serif'
+            ctx.fillStyle = 'rgba(80,80,80,0.85)'
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'bottom'
+
+            if (chart.stacked) {
+                // Only label the topmost segment; show column total
+                let topIdx = -1
+                for (let di = chartInstance.data.datasets.length - 1; di >= 0; di--) {
+                    if (chartInstance.data.datasets[di].label !== DIN_DATASET_LABEL) {
+                        topIdx = di; break
+                    }
+                }
+                if (topIdx < 0) { ctx.restore(); return }
+                chartInstance.getDatasetMeta(topIdx).data.forEach((bar, i) => {
+                    const total = chartInstance.data.datasets.reduce(
+                        (sum, ds) => ds.label === DIN_DATASET_LABEL ? sum : sum + (Number(ds.data[i]) || 0), 0,
+                    )
+                    if (!total) return
+                    ctx.fillText(formatVal(total, chart.unit), bar.x, bar.y - 3)
+                })
+            } else {
+                chartInstance.data.datasets.forEach((dataset, di) => {
+                    if (dataset.label === DIN_DATASET_LABEL) return
+                    const meta = chartInstance.getDatasetMeta(di)
+                    if (meta.hidden) return
+                    meta.data.forEach((bar, i) => {
+                        const val = Number(dataset.data[i])
+                        if (!val) return
+                        ctx.fillText(formatVal(val, chart.unit), bar.x, bar.y - 3)
+                    })
+                })
+            }
+
+            ctx.restore()
+        },
+    }]
+}
+
 function buildOptions(chart) {
     const hasMultipleDatasets = chart.chartData.datasets.length > 1
     return {
@@ -223,31 +267,9 @@ function buildOptions(chart) {
                     },
                 },
             },
-            datalabels: {
-                display: (ctx) => {
-                    if (ctx.dataset.label === DIN_DATASET_LABEL || ctx.parsed.y === 0) return false
-                    if (chart.stacked) return ctx.datasetIndex === chart.chartData.datasets.length - 1
-                    return true
-                },
-                anchor: 'end',
-                align: 'end',
-                offset: 2,
-                formatter: (val, ctx) => {
-                    if (chart.stacked) {
-                        const total = ctx.chart.data.datasets.reduce(
-                            (sum, ds) => sum + (Number(ds.data[ctx.dataIndex]) || 0), 0,
-                        )
-                        return formatVal(total, chart.unit)
-                    }
-                    return formatVal(val, chart.unit)
-                },
-                font: { size: 10, weight: '600' },
-                color: 'rgba(90,90,90,0.9)',
-                clip: false,
-            },
         },
         layout: {
-            padding: { top: 18 },
+            padding: { top: 20 },
         },
         scales: {
             y: {
