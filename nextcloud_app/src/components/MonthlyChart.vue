@@ -3,7 +3,21 @@
         <div v-for="chart in charts" :key="chart.key" class="monthly-chart__block">
             <div class="monthly-chart__title">
                 <span class="monthly-chart__dot" :style="{ background: chart.color }" />
-                {{ chart.label }} ({{ chart.unit }})
+                {{ chart.label }}
+                <template v-if="chart.type === 'water_hot'">
+                    <div class="mc-unit-toggle">
+                        <button
+                            v-for="u in ['m³', 'kWh']"
+                            :key="u"
+                            class="mc-unit-btn"
+                            :class="{ 'mc-unit-btn--active': hotWaterUnit === u }"
+                            @click="$emit('update:hotWaterUnit', u)"
+                        >{{ u }}</button>
+                    </div>
+                </template>
+                <template v-else>
+                    <span class="monthly-chart__unit">({{ chart.unit }})</span>
+                </template>
             </div>
             <Bar :data="chart.chartData" :options="buildOptions(chart)" />
         </div>
@@ -12,18 +26,22 @@
 
 <script setup>
 import { computed } from 'vue'
+
+const emit = defineEmits(['update:hotWaterUnit'])
 import { Bar } from 'vue-chartjs'
 import {
     Chart as ChartJS,
     CategoryScale, LinearScale, BarElement,
     Title, Tooltip, Legend,
 } from 'chart.js'
+import ChartDataLabels from 'chartjs-plugin-datalabels'
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
+ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ChartDataLabels)
 
 const props = defineProps({
     rows:        { type: Array,  required: true },
     floorAreaM2: { type: Number, default: null },
+    hotWaterUnit: { type: String, default: 'm³' },
 })
 
 const TYPE_META = {
@@ -32,35 +50,41 @@ const TYPE_META = {
     water_cold: { label: 'Kaltwasser', unit: 'm³',  color: '#2c82c9', bg: 'rgba(44,130,201,0.35)' },
 }
 
-// Two shades for stacked cold water bars
 const COLD_SHADES = [
-    { bg: 'rgba(44,130,201,0.55)', border: '#1a5f9e' },
-    { bg: 'rgba(44,130,201,0.30)', border: '#2c82c9' },
-    { bg: 'rgba(44,130,201,0.70)', border: '#0f4a7a' },
+    { bg: 'rgba(15,  74, 122, 0.50)', border: '#0f4a7a' },
+    { bg: 'rgba(44, 130, 201, 0.35)', border: '#2c82c9' },
+    { bg: 'rgba(90, 171, 239, 0.25)', border: '#5aabef' },
 ]
 
-// DIN 94680 Gradtagszahlen (GT) per month, total = 1080
+// DIN 94680 Gradtagszahlen (GT) per month, total = 1080 (only for heating)
 const DEGREE_DAYS = {
     '09': 30, '10': 80, '11': 120, '12': 160,
     '01': 170, '02': 150, '03': 130, '04': 80,
     '05': 40, '06': 40, '07': 40, '08': 40,
 }
 const GT_TOTAL = 1080
+const CT_DELTA_T = 58.15  // cT * (t - t0) = 1.163 * 50 kWh/m³
+
+function daysInMonth(yearMonth) {
+    const [year, month] = yearMonth.split('-').map(Number)
+    return new Date(year, month, 0).getDate()
+}
 
 function dinRef(type, yearMonth, floorAreaM2) {
     if (!floorAreaM2) return null
     const mm = yearMonth.slice(5, 7)
-    const gt = DEGREE_DAYS[mm] ?? 0
     if (type === 'heat') {
-        // 80 kWh/m²·a × Fläche × Monatsanteil → kWh
+        const gt = DEGREE_DAYS[mm] ?? 0
         return parseFloat((80 * floorAreaM2 * gt / GT_TOTAL).toFixed(1))
     }
     if (type === 'water_hot') {
-        // Annual ref in kWh/NE: 1110 (≤80 m²) or 1221 (≤100 m²)
+        // DIN 4108-6: warm water reference is time-proportional, not degree-day-weighted
         const annualKwh = floorAreaM2 <= 80 ? 1110 : 1221
-        const monthlyKwh = annualKwh * gt / GT_TOTAL
-        // Convert kWh → m³: VT = V * cT * (t-t0) → V = kWh / (1.163 * 50)
-        return parseFloat((monthlyKwh / 58.15).toFixed(3))
+        const monthlyKwh = annualKwh * daysInMonth(yearMonth) / 365
+        const m3 = monthlyKwh / CT_DELTA_T
+        return props.hotWaterUnit === 'kWh'
+            ? parseFloat(monthlyKwh.toFixed(1))
+            : parseFloat(m3.toFixed(3))
     }
     return null
 }
@@ -77,7 +101,7 @@ const displayLabels = computed(() =>
     })
 )
 
-const DIN_DATASET_LABEL = 'Ø DIN 94680'
+const DIN_DATASET_LABEL = 'Durchschnittlich'
 const DIN_BG    = 'rgba(110,110,110,0.15)'
 const DIN_BORDER = 'rgba(90,90,90,0.55)'
 
@@ -90,14 +114,20 @@ const charts = computed(() => {
         if (!typeRows.length) continue
 
         const meta = TYPE_META[type]
+        const unit = type === 'water_hot' ? props.hotWaterUnit : meta.unit
         const valueMap = {}
         typeRows.forEach(r => {
             valueMap[r.month] = (valueMap[r.month] || 0) + parseFloat(r.consumption || 0)
         })
 
+        const rawData = labels.value.map(m => valueMap[m] ?? 0)
+        const data = type === 'water_hot' && props.hotWaterUnit === 'kWh'
+            ? rawData.map(v => parseFloat((v * CT_DELTA_T).toFixed(1)))
+            : rawData
+
         const datasets = [{
             label:           meta.label,
-            data:            labels.value.map(m => valueMap[m] ?? 0),
+            data,
             backgroundColor: meta.bg,
             borderColor:     meta.color,
             borderWidth: 2,
@@ -116,7 +146,7 @@ const charts = computed(() => {
             })
         }
 
-        result.push({ key: type, type, label: meta.label, unit: meta.unit, color: meta.color, stacked: false, datasets, chartData: { labels: displayLabels.value, datasets } })
+        result.push({ key: type, type, label: meta.label, unit, color: meta.color, stacked: false, datasets, chartData: { labels: displayLabels.value, datasets } })
     }
 
     // ── Cold water: stacked when multiple meters ───────────────────
@@ -152,6 +182,10 @@ const charts = computed(() => {
     return result
 })
 
+function formatVal(val, unit) {
+    return unit === 'kWh' ? val.toFixed(0) : val.toFixed(3)
+}
+
 function buildOptions(chart) {
     const hasMultipleDatasets = chart.chartData.datasets.length > 1
     return {
@@ -168,7 +202,7 @@ function buildOptions(chart) {
                     label: (ctx) => {
                         const val = ctx.parsed.y
                         const unit = chart.unit
-                        const formatted = unit === 'kWh' ? val.toFixed(0) : val.toFixed(3)
+                        const formatted = formatVal(val, unit)
                         if (ctx.dataset.label === DIN_DATASET_LABEL) {
                             return ` ${formatted} ${unit}  (Ø DIN 94680)`
                         }
@@ -188,6 +222,28 @@ function buildOptions(chart) {
                         return ` ${formatted} ${unit}`
                     },
                 },
+            },
+            datalabels: {
+                display: (ctx) => {
+                    if (ctx.dataset.label === DIN_DATASET_LABEL || ctx.parsed.y === 0) return false
+                    if (chart.stacked) return ctx.datasetIndex === chart.chartData.datasets.length - 1
+                    return true
+                },
+                anchor: 'end',
+                align: 'end',
+                offset: 2,
+                formatter: (val, ctx) => {
+                    if (chart.stacked) {
+                        const total = ctx.chart.data.datasets.reduce(
+                            (sum, ds) => sum + (Number(ds.data[ctx.dataIndex]) || 0), 0,
+                        )
+                        return formatVal(total, chart.unit)
+                    }
+                    return formatVal(val, chart.unit)
+                },
+                font: { size: 10, weight: '600' },
+                color: 'var(--color-text-maxcontrast)',
+                clip: false,
             },
         },
         scales: {
@@ -237,5 +293,36 @@ function buildOptions(chart) {
     border-radius: 50%;
     display: inline-block;
     flex-shrink: 0;
+}
+
+.monthly-chart__unit {
+    font-weight: 400;
+    opacity: 0.75;
+}
+
+.mc-unit-toggle {
+    display: flex;
+    gap: 3px;
+    margin-left: 6px;
+}
+
+.mc-unit-btn {
+    padding: 2px 8px;
+    font-size: 0.82em;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    border: 1px solid var(--color-border-dark);
+    border-radius: var(--border-radius);
+    background: var(--color-main-background);
+    color: var(--color-text-maxcontrast);
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.mc-unit-btn--active {
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text);
+    border-color: var(--color-primary-element);
 }
 </style>
