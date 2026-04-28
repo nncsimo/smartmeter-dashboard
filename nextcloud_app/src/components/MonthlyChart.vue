@@ -242,9 +242,12 @@ function buildOptions(chart) {
                     return formatVal(val, chart.unit)
                 },
                 font: { size: 10, weight: '600' },
-                color: 'var(--color-text-maxcontrast)',
+                color: 'rgba(90,90,90,0.9)',
                 clip: false,
             },
+        },
+        layout: {
+            padding: { top: 18 },
         },
         scales: {
             y: {
