@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const fetch = require('node-fetch');
 const { dbFunctions } = require('../database');
 
 const transporter = nodemailer.createTransport({
@@ -11,177 +12,371 @@ const transporter = nodemailer.createTransport({
   }
 });
 
-async function sendConsumptionReport(user, apartment, reportData) {
-  const { currentMonth, previousMonth, previousYear } = reportData;
-  
-  // Prozentuale Veränderungen berechnen
-  const changeFromPreviousMonth = previousMonth.heat 
-    ? ((currentMonth.heat - previousMonth.heat) / previousMonth.heat * 100).toFixed(1)
-    : null;
-  
-  const changeFromPreviousYear = previousYear.heat
-    ? ((currentMonth.heat - previousYear.heat) / previousYear.heat * 100).toFixed(1)
-    : null;
+// ── Allowlist (Testphase) ────────────────────────────────────────────────────
+// Wenn EMAIL_REPORT_ALLOWED_USERS gesetzt ist, dürfen nur die dort genannten
+// nextcloud_usernames Verbrauchsberichte empfangen — unabhängig vom Opt-in-Flag.
+// Leer/nicht gesetzt = keine Einschränkung (Live-Betrieb).
+function getAllowedReportUsers() {
+  const raw = process.env.EMAIL_REPORT_ALLOWED_USERS;
+  if (!raw || !raw.trim()) return null;
+  return new Set(raw.split(',').map(s => s.trim()).filter(Boolean));
+}
 
-  const htmlContent = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <style>
-    body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-    .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-    .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
-    .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; }
-    .metric { background: white; padding: 20px; margin: 15px 0; border-radius: 8px; border-left: 4px solid #667eea; }
-    .metric-title { font-size: 14px; color: #666; margin-bottom: 5px; }
-    .metric-value { font-size: 28px; font-weight: bold; color: #1a202c; }
-    .comparison { display: flex; justify-content: space-between; margin-top: 20px; }
-    .comparison-item { flex: 1; text-align: center; padding: 15px; background: white; margin: 0 5px; border-radius: 8px; }
-    .positive { color: #48bb78; }
-    .negative { color: #f56565; }
-    .footer { text-align: center; margin-top: 30px; font-size: 12px; color: #666; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <div class="header">
-      <h1>Monatliche Verbrauchsinformation</h1>
-      <p>${apartment.name} - ${currentMonth.monthName}</p>
-    </div>
-    
-    <div class="content">
-      <p>Sehr geehrte/r ${user.name},</p>
-      <p>hier ist Ihre Verbrauchsinformation für ${currentMonth.monthName}:</p>
-      
-      <div class="metric">
-        <div class="metric-title">Wärmeverbrauch ${currentMonth.monthName}</div>
-        <div class="metric-value">${currentMonth.heat.toFixed(2)} kWh</div>
-      </div>
+function isUserAllowedToReceiveReports(user) {
+  const allowed = getAllowedReportUsers();
+  if (!allowed) return true;
+  return user.nextcloud_username && allowed.has(user.nextcloud_username);
+}
 
-      <div class="metric">
-        <div class="metric-title">Kaltwasserverbrauch ${currentMonth.monthName}</div>
-        <div class="metric-value">${currentMonth.waterCold.toFixed(2)} m³</div>
-      </div>
+// ── Nextcloud E-Mail-Lookup ──────────────────────────────────────────────────
 
-      <div class="metric">
-        <div class="metric-title">Warmwasserverbrauch ${currentMonth.monthName}</div>
-        <div class="metric-value">${currentMonth.waterHot.toFixed(2)} m³</div>
-      </div>
+function isPlaceholderEmail(email) {
+  if (!email || email.trim() === '') return true;
+  return email.endsWith('@example.com');
+}
 
-      ${changeFromPreviousMonth !== null || changeFromPreviousYear !== null ? `
-      <h3 style="margin-top: 30px;">Vergleich Wärmeverbrauch</h3>
-      <div class="comparison">
-        ${changeFromPreviousMonth !== null ? `
-        <div class="comparison-item">
-          <div style="font-size: 12px; color: #666;">Vormonat</div>
-          <div style="font-size: 24px; font-weight: bold;" class="${parseFloat(changeFromPreviousMonth) > 0 ? 'negative' : 'positive'}">
-            ${changeFromPreviousMonth > 0 ? '+' : ''}${changeFromPreviousMonth}%
-          </div>
-          <div style="font-size: 14px; color: #666; margin-top: 5px;">
-            ${previousMonth.heat.toFixed(2)} kWh
-          </div>
-        </div>
-        ` : ''}
-        
-        ${changeFromPreviousYear !== null ? `
-        <div class="comparison-item">
-          <div style="font-size: 12px; color: #666;">Vorjahr (gleicher Monat)</div>
-          <div style="font-size: 24px; font-weight: bold;" class="${parseFloat(changeFromPreviousYear) > 0 ? 'negative' : 'positive'}">
-            ${changeFromPreviousYear > 0 ? '+' : ''}${changeFromPreviousYear}%
-          </div>
-          <div style="font-size: 14px; color: #666; margin-top: 5px;">
-            ${previousYear.heat.toFixed(2)} kWh
-          </div>
-        </div>
-        ` : ''}
-      </div>
-      ` : ''}
+async function getNextcloudEmail(ncUsername) {
+  const ncUrl   = process.env.NEXTCLOUD_URL;
+  const ncUser  = process.env.NEXTCLOUD_ADMIN_USER;
+  const ncPass  = process.env.NEXTCLOUD_ADMIN_PASS;
+  if (!ncUrl || !ncUser || !ncPass || !ncUsername) return null;
 
-      <div class="footer">
-        <p>Diese E-Mail wurde automatisch generiert.</p>
-        <p>Sie können diese Berichte in Ihren Einstellungen deaktivieren.</p>
-        <p>Musterhaus Verwaltung</p>
-      </div>
-    </div>
-  </div>
-</body>
-</html>
-  `;
-
-  // Einfacher Text-Content für die Datenbank
-  const plainContent = `
-Verbrauchsinformation ${currentMonth.monthName}
-
-Wärmeverbrauch: ${currentMonth.heat.toFixed(2)} kWh
-Kaltwasserverbrauch: ${currentMonth.waterCold.toFixed(2)} m³
-Warmwasserverbrauch: ${currentMonth.waterHot.toFixed(2)} m³
-
-${previousMonth ? `Vergleich mit Vormonat (${previousMonth.monthName}):
-Wärme: ${changeFromPreviousMonth > 0 ? '+' : ''}${changeFromPreviousMonth}% (${previousMonth.heat.toFixed(2)} kWh)` : ''}
-
-${previousYear ? `Vergleich mit Vorjahr (${previousYear.monthName}):
-Wärme: ${changeFromPreviousYear > 0 ? '+' : ''}${changeFromPreviousYear}% (${previousYear.heat.toFixed(2)} kWh)` : ''}
-  `.trim();
-
-  const subject = `Verbrauchsinformation ${currentMonth.monthName} - ${apartment.name}`;
-
-  // Speichere Nachricht in der Datenbank
   try {
-    dbFunctions.insertMessage.run(
-      user.id,
-      apartment.id,
-      subject,
-      'consumption_report',
-      plainContent,
-      htmlContent
-    );
-    console.log(`Verbrauchsbericht in Postfach gespeichert für User ${user.id}`);
-  } catch (error) {
-    console.error('Fehler beim Speichern der Nachricht:', error);
+    const url = `${ncUrl}/ocs/v1.php/cloud/users/${encodeURIComponent(ncUsername)}?format=json`;
+    const res = await fetch(url, {
+      headers: {
+        'Authorization': 'Basic ' + Buffer.from(`${ncUser}:${ncPass}`).toString('base64'),
+        'OCS-APIRequest': 'true',
+      },
+      timeout: 5000,
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.ocs?.data?.email || null;
+  } catch (err) {
+    console.error(`NC-E-Mail-Lookup für ${ncUsername} fehlgeschlagen:`, err.message);
+    return null;
   }
+}
 
-  // Sende E-Mail (nur wenn aktiviert)
-  if (user.receive_consumption_reports) {
-    const mailOptions = {
-      from: `"Smart Meter System" <${process.env.SMTP_USER}>`,
-      to: user.email,
-      subject: subject,
-      html: htmlContent
-    };
-
-    try {
-      await transporter.sendMail(mailOptions);
-      console.log(`Verbrauchsbericht gesendet an ${user.email}`);
-      return { success: true };
-    } catch (error) {
-      console.error('Fehler beim E-Mail-Versand:', error);
-      return { success: false, error: error.message };
+async function getEffectiveEmail(user) {
+  if (!isPlaceholderEmail(user.email)) return user.email;
+  if (user.nextcloud_username) {
+    const ncEmail = await getNextcloudEmail(user.nextcloud_username);
+    if (ncEmail) {
+      console.log(`NC-E-Mail für ${user.username}: ${ncEmail}`);
+      return ncEmail;
     }
   }
-
-  return { success: true, emailSkipped: true };
+  return null;
 }
 
-// Test-Funktion
-async function sendTestEmail(to) {
-  const mailOptions = {
-    from: `"Smart Meter System" <${process.env.SMTP_USER}>`,
-    to: to,
-    subject: 'Test E-Mail - Smart Meter System',
-    html: '<h1>Test erfolgreich!</h1><p>Die E-Mail-Konfiguration funktioniert.</p>'
-  };
+// ── Hilfsfunktionen ──────────────────────────────────────────────────────────
+
+const CT_DELTA_T = 58.15;
+const APP_SETTINGS_URL = process.env.APP_SETTINGS_URL
+  || 'https://cloud.example.com/apps/smartmeter_dashboard/#/settings';
+
+const DEGREE_DAYS = {
+  '01': 170, '02': 150, '03': 130, '04': 80,
+  '05': 40,  '06': 40,  '07': 40,  '08': 40,
+  '09': 30,  '10': 80,  '11': 120, '12': 160,
+};
+const GT_TOTAL = 1080;
+
+function daysInMonth(monthStr) {
+  const [year, month] = monthStr.split('-').map(Number);
+  return new Date(year, month, 0).getDate();
+}
+
+function dinHeatRef(monthStr, floorAreaM2) {
+  if (!floorAreaM2) return null;
+  const mm = monthStr.slice(5, 7);
+  return 80 * floorAreaM2 * (DEGREE_DAYS[mm] ?? 0) / GT_TOTAL;
+}
+
+function dinWaterHotRef(monthStr, floorAreaM2) {
+  if (!floorAreaM2) return null;
+  const annualKwh = floorAreaM2 <= 80 ? 1110 : 1221;
+  return annualKwh * daysInMonth(monthStr) / 365;
+}
+
+function pctChange(current, reference) {
+  if (!reference || reference === 0) return null;
+  return (current - reference) / reference * 100;
+}
+
+function fmtPct(pct) {
+  if (pct === null) return '';
+  return `${Math.abs(pct).toFixed(0)} % ${pct <= 0 ? 'weniger' : 'mehr'}`;
+}
+
+function deDec(n, digits)  { return n.toFixed(digits).replace('.', ','); }
+function fmtHeat(kwh)      { return `${deDec(kwh, 1)} kWh`; }
+function fmtWater(m3)      { return `${deDec(m3, 3)} m³`; }
+function fmtWaterKwh(m3)   { return `${deDec(m3 * CT_DELTA_T, 1)} kWh`; }
+
+// ── HTML-Template ────────────────────────────────────────────────────────────
+
+function buildHtml(user, apartment, report, effectiveEmail) {
+  const { currentMonth, previousMonth, previousYear } = report;
+  const floorArea = apartment.floor_area_m2 ?? null;
+
+  const heatYoY     = previousYear ? pctChange(currentMonth.heat,     previousYear.heat)     : null;
+  const waterHotYoY = previousYear ? pctChange(currentMonth.waterHot, previousYear.waterHot) : null;
+
+  const dinHeat     = dinHeatRef(currentMonth.monthStr, floorArea);
+  const dinWaterHot = dinWaterHotRef(currentMonth.monthStr, floorArea);
+
+  const [curYear, curMon] = currentMonth.monthStr.split('-').map(Number);
+  const nextMonthName = new Date(curYear, curMon + 1, 1)
+    .toLocaleDateString('de-DE', { month: 'long' });
+
+  const NAV   = '#0d1b35';
+  const GREEN = '#3dd68c';
+  const GRAY  = '#8fa3b8';
+  const WHITE = '#ffffff';
+
+  function yoyBadge(pct, prevMonthStr) {
+    if (pct === null) return '';
+    const [y, m] = prevMonthStr.split('-').map(Number);
+    const label = new Date(y, m - 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    const color = pct <= 0 ? GREEN : '#ff6b6b';
+    return `<span style="color:${color};font-size:14px;font-weight:600;">&nbsp;= ${fmtPct(pct)} als im ${label}</span>`;
+  }
+
+  function sectionBlock(title, rows, avgText) {
+    const rowsHtml = rows.map((r, i) => {
+      const isMain = i === 0;
+      return `
+        <tr>
+          <td style="padding:${isMain ? '20px 28px 6px' : '14px 28px 6px'};">
+            <div style="font-size:12px;color:${GRAY};margin-bottom:4px;">${r.label}</div>
+            <div style="font-size:${isMain ? '22px' : '16px'};font-weight:700;color:${WHITE};">
+              ${r.value}
+              ${r.sub ? `<span style="font-size:${isMain ? '14px' : '12px'};font-weight:400;color:${GRAY};">&nbsp;&nbsp;${r.sub}</span>` : ''}
+              ${r.badge || ''}
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+
+    const avgRow = avgText
+      ? `<tr><td style="padding:16px 28px 24px;"><div style="font-size:13px;color:${GRAY};line-height:1.5;">${avgText}</div></td></tr>`
+      : `<tr><td style="padding-bottom:24px;"></td></tr>`;
+
+    return `
+      <table width="100%" cellpadding="0" cellspacing="0"
+             style="background:${NAV};border-radius:6px;margin-bottom:16px;">
+        <tr>
+          <td style="padding:22px 28px 4px;">
+            <div style="font-size:20px;font-weight:700;color:${GREEN};">${title}</div>
+          </td>
+        </tr>
+        ${rowsHtml}
+        ${avgRow}
+      </table>`;
+  }
+
+  const heatRows = [
+    {
+      label: currentMonth.monthName,
+      value: fmtHeat(currentMonth.heat),
+      badge: heatYoY !== null ? yoyBadge(heatYoY, previousYear.monthStr) : '',
+    },
+  ];
+  if (previousMonth) {
+    heatRows.push({ label: previousMonth.monthName, value: fmtHeat(previousMonth.heat) });
+  }
+  const heatAvg = dinHeat
+    ? `In vergleichbaren Wohnungen liegt der durchschnittliche monatliche Verbrauch bei <strong style="color:${WHITE};">${fmtHeat(dinHeat)}</strong>.`
+    : null;
+
+  const waterRows = [
+    {
+      label: currentMonth.monthName,
+      value: fmtWater(currentMonth.waterHot),
+      sub: `(${fmtWaterKwh(currentMonth.waterHot)})`,
+      badge: waterHotYoY !== null ? yoyBadge(waterHotYoY, previousYear.monthStr) : '',
+    },
+  ];
+  if (previousMonth) {
+    waterRows.push({
+      label: previousMonth.monthName,
+      value: fmtWater(previousMonth.waterHot),
+      sub: `(${fmtWaterKwh(previousMonth.waterHot)})`,
+    });
+  }
+  const waterAvg = dinWaterHot
+    ? `In vergleichbaren Wohnungen liegt der durchschnittliche monatliche Verbrauch bei <strong style="color:${WHITE};">${fmtWater(dinWaterHot / CT_DELTA_T)}&nbsp;&nbsp;(${fmtHeat(dinWaterHot)})</strong>.`
+    : null;
+
+  const coldRows = [
+    { label: currentMonth.monthName, value: fmtWater(currentMonth.waterCold) },
+  ];
+  if (previousMonth) {
+    coldRows.push({ label: previousMonth.monthName, value: fmtWater(previousMonth.waterCold) });
+  }
+
+  return `<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f4f6f9;font-family:Arial,Helvetica,sans-serif;color:#1a2e4a;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
+
+        <tr>
+          <td style="padding:0 0 24px 0;">
+            <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">
+              Guten Tag ${user.name || user.username},
+            </p>
+            <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">
+              wir machen Ihre Verbräuche transparent! Heute erhalten Sie Ihre Verbrauchsinformation
+              für die Wohnung <strong>${apartment.name}</strong> für den Monat <strong>${currentMonth.monthName}</strong>.
+            </p>
+            <p style="margin:0;font-size:15px;line-height:1.6;">
+              Hier sehen Sie Ihre individuellen Verbräuche auf einen Blick.
+            </p>
+          </td>
+        </tr>
+
+        <tr>
+          <td style="padding:0 0 24px 0;">
+            <table width="100%" cellpadding="0" cellspacing="0"
+                   style="background:#eef1f6;border-radius:6px;">
+              <tr>
+                <td style="padding:20px 24px;">
+                  <div style="font-size:18px;font-weight:700;color:#1a2e4a;margin-bottom:14px;">
+                    Ihre aktuellen Verbräuche in Zahlen
+                  </div>
+                  <div style="font-size:13px;color:#5a7080;line-height:1.8;">
+                    <strong>Liegenschaft:</strong>&nbsp;${apartment.name}<br>
+                    ${floorArea ? `<strong>Wohnfläche:</strong>&nbsp;${floorArea}&nbsp;m²<br>` : ''}
+                    <strong>Berichtsmonat:</strong>&nbsp;${currentMonth.monthName}
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <tr>
+          <td>
+            ${sectionBlock('Heizung', heatRows, heatAvg)}
+            ${sectionBlock('Warmwasser', waterRows, waterAvg)}
+            ${sectionBlock('Kaltwasser', coldRows, null)}
+          </td>
+        </tr>
+
+        <tr>
+          <td style="padding:24px 0 8px;">
+            <p style="margin:0 0 10px;font-size:13px;line-height:1.6;">
+              Hierbei handelt es sich um eine Verbrauchsindikation. Die tatsächlichen Verbräuche
+              auf Ihrer jährlichen Verbrauchsabrechnung können von den dargestellten Werten abweichen.
+            </p>
+            <p style="margin:0 0 16px;font-size:11px;line-height:1.5;color:#8a9bb0;">
+              Warmwassermengen in m³ werden informativ in kWh umgerechnet
+              (1,163&nbsp;kWh/K·m³ × 50&nbsp;K = 58,15&nbsp;kWh/m³).
+              Durchschnittswerte basieren auf DIN 4108-6 / DIN 94680.
+            </p>
+            <p style="margin:0;font-size:14px;font-weight:600;">
+              Ihre nächste Verbrauchsinformation erhalten Sie im ${nextMonthName}.
+            </p>
+          </td>
+        </tr>
+
+        <tr>
+          <td style="padding:20px 0 0;border-top:1px solid #d0dae6;">
+            <p style="margin:0 0 8px;font-size:11px;color:#8a9bb0;line-height:1.5;">
+              Diese E-Mail wurde automatisch generiert. Sie möchten keine
+              Verbrauchsberichte mehr erhalten?
+              <a href="${APP_SETTINGS_URL}" style="color:#1a2e4a;text-decoration:underline;">E-Mail-Empfang in den Einstellungen verwalten</a>.
+            </p>
+          </td>
+        </tr>
+
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>`;
+}
+
+function buildPlain(user, apartment, report) {
+  const { currentMonth, previousMonth, previousYear } = report;
+  const heatYoY = previousYear ? pctChange(currentMonth.heat, previousYear.heat) : null;
+
+  let text = `Verbrauchsinformation ${currentMonth.monthName} – ${apartment.name}\n\n`;
+  text += `Guten Tag ${user.name || user.username},\n\n`;
+  text += `Heizung: ${fmtHeat(currentMonth.heat)}`;
+  if (heatYoY !== null) text += `  (${fmtPct(heatYoY)} als im Vorjahr)`;
+  text += '\n';
+  if (previousMonth) text += `  Vormonat: ${fmtHeat(previousMonth.heat)}\n`;
+  text += `\nWarmwasser: ${fmtWater(currentMonth.waterHot)}  (${fmtWaterKwh(currentMonth.waterHot)})\n`;
+  if (previousMonth) text += `  Vormonat: ${fmtWater(previousMonth.waterHot)}\n`;
+  text += `\nKaltwasser: ${fmtWater(currentMonth.waterCold)}\n`;
+  if (previousMonth) text += `  Vormonat: ${fmtWater(previousMonth.waterCold)}\n`;
+  text += `\n---\nE-Mail-Empfang verwalten: ${APP_SETTINGS_URL}\n`;
+  return text;
+}
+
+// ── Haupt-Exportfunktionen ───────────────────────────────────────────────────
+
+async function sendConsumptionReport(user, apartment, report) {
+  const effectiveEmail = await getEffectiveEmail(user);
+
+  const htmlContent  = buildHtml(user, apartment, report, effectiveEmail);
+  const plainContent = buildPlain(user, apartment, report);
+  const subject = `Verbrauchsinformation ${report.currentMonth.monthName} – ${apartment.name}`;
 
   try {
-    await transporter.sendMail(mailOptions);
+    dbFunctions.insertMessage.run(user.id, apartment.id, subject, 'consumption_report', plainContent, htmlContent);
+  } catch (err) {
+    console.error('Fehler beim Speichern der Nachricht:', err);
+  }
+
+  if (!user.receive_consumption_reports || !effectiveEmail) {
+    console.log(`Kein E-Mail-Versand für ${user.username} (kein Empfänger oder deaktiviert)`);
+    return { success: true, emailSkipped: true };
+  }
+
+  if (!isUserAllowedToReceiveReports(user)) {
+    console.log(`Kein E-Mail-Versand für ${user.username} — Allowlist EMAIL_REPORT_ALLOWED_USERS aktiv`);
+    return { success: true, emailSkipped: true, reason: 'allowlist' };
+  }
+
+  try {
+    await transporter.sendMail({
+      from: `"Smartmeter Musterhaus" <${process.env.SMTP_USER}>`,
+      to: effectiveEmail,
+      subject,
+      text: plainContent,
+      html: htmlContent,
+    });
+    console.log(`Verbrauchsbericht gesendet an ${effectiveEmail} (${user.username})`);
     return { success: true };
-  } catch (error) {
-    console.error('Test-E-Mail Fehler:', error);
-    return { success: false, error: error.message };
+  } catch (err) {
+    console.error('Fehler beim E-Mail-Versand:', err);
+    return { success: false, error: err.message };
   }
 }
 
-module.exports = {
-  sendConsumptionReport,
-  sendTestEmail
-};
+async function sendTestEmail(to) {
+  try {
+    await transporter.sendMail({
+      from: `"Smartmeter Musterhaus" <${process.env.SMTP_USER}>`,
+      to,
+      subject: 'Test-E-Mail – Smartmeter System',
+      html: '<h2 style="font-family:Arial,sans-serif;color:#1a2e4a;">Test erfolgreich!</h2><p style="font-family:Arial,sans-serif;">Die E-Mail-Konfiguration funktioniert korrekt.</p>',
+    });
+    return { success: true };
+  } catch (err) {
+    console.error('Test-E-Mail Fehler:', err);
+    return { success: false, error: err.message };
+  }
+}
+
+module.exports = { sendConsumptionReport, sendTestEmail, getEffectiveEmail, isUserAllowedToReceiveReports };

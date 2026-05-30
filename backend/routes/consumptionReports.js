@@ -3,7 +3,7 @@ const router = express.Router();
 const { dbFunctions } = require('../database');
 const { authenticateToken, requireRole, checkApartmentAccess } = require('../auth');
 const { generateMonthlyReport } = require('../services/reportService');
-const { sendConsumptionReport, sendTestEmail } = require('../services/emailService');
+const { sendConsumptionReport, sendTestEmail, isUserAllowedToReceiveReports } = require('../services/emailService');
 
 /**
  * GET /api/reports/preview/:apartmentId/:year/:month
@@ -70,14 +70,15 @@ router.post('/reports/send/:apartmentId/:year/:month',
       
       console.log('Alle Benutzer für Wohnung:', allUsers);
       
-      // Finde Benutzer mit aktivierten Berichten
+      // Finde Benutzer mit aktivierten Berichten (Allowlist während Testphase berücksichtigen)
       const users = allUsers.filter(u => {
         const hasEmail = !!u.email;
         const reportsEnabled = u.receive_consumption_reports === 1;
-        
-        console.log(`User ${u.username}: email=${hasEmail}, reports=${u.receive_consumption_reports}, enabled=${reportsEnabled}`);
-        
-        return hasEmail && reportsEnabled;
+        const allowed = isUserAllowedToReceiveReports(u);
+
+        console.log(`User ${u.username}: email=${hasEmail}, reports=${u.receive_consumption_reports}, allowlist=${allowed}`);
+
+        return hasEmail && reportsEnabled && allowed;
       });
 
       if (users.length === 0) {
@@ -151,10 +152,11 @@ router.post('/reports/send-all/:year/:month',
         }
 
         const users = dbFunctions.getAllUsers.all()
-          .filter(u => 
-            u.apartment_id === apartment.id && 
-            u.email && 
-            u.receive_consumption_reports === 1
+          .filter(u =>
+            u.apartment_id === apartment.id &&
+            u.email &&
+            u.receive_consumption_reports === 1 &&
+            isUserAllowedToReceiveReports(u)
           );
 
         if (users.length === 0) {

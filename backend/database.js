@@ -26,7 +26,7 @@ db.exec(`
     name TEXT NOT NULL,
     email TEXT,
     must_change_password INTEGER DEFAULT 1,
-    receive_consumption_reports INTEGER DEFAULT 1,
+    receive_consumption_reports INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     last_login DATETIME,
     FOREIGN KEY (apartment_id) REFERENCES apartments(id)
@@ -192,7 +192,7 @@ const setUserNextcloudUsername = db.prepare('UPDATE users SET nextcloud_username
 const getUserById = db.prepare('SELECT id, username, role, apartment_id, name, email, must_change_password, receive_consumption_reports, created_at, last_login FROM users WHERE id = ?');
 const getAllUsers = db.prepare('SELECT id, username, role, apartment_id, name, email, must_change_password, receive_consumption_reports, created_at, last_login FROM users ORDER BY created_at DESC');
 const updateLastLogin = db.prepare('UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?');
-const createUser = db.prepare('INSERT INTO users (username, password, role, apartment_id, name, email) VALUES (?, ?, ?, ?, ?, ?)');
+const createUser = db.prepare('INSERT INTO users (username, password, role, apartment_id, name, email, receive_consumption_reports) VALUES (?, ?, ?, ?, ?, ?, 0)');
 const updateUser = db.prepare('UPDATE users SET name = ?, email = ?, role = ?, apartment_id = ?, receive_consumption_reports = ? WHERE id = ?');
 const updateUserPassword = db.prepare('UPDATE users SET password = ?, must_change_password = 0 WHERE id = ?');
 const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
