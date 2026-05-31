@@ -35,7 +35,7 @@ function isPlaceholderEmail(email) {
   return email.endsWith('@example.com');
 }
 
-async function getNextcloudEmail(ncUsername) {
+async function getNextcloudUser(ncUsername) {
   const ncUrl   = process.env.NEXTCLOUD_URL;
   const ncUser  = process.env.NEXTCLOUD_ADMIN_USER;
   const ncPass  = process.env.NEXTCLOUD_ADMIN_PASS;
@@ -52,11 +52,20 @@ async function getNextcloudEmail(ncUsername) {
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return data?.ocs?.data?.email || null;
+    return data?.ocs?.data || null;
   } catch (err) {
-    console.error(`NC-E-Mail-Lookup für ${ncUsername} fehlgeschlagen:`, err.message);
+    console.error(`NC-Lookup für ${ncUsername} fehlgeschlagen:`, err.message);
     return null;
   }
+}
+
+async function getNextcloudEmail(ncUsername) {
+  return (await getNextcloudUser(ncUsername))?.email || null;
+}
+
+async function getNextcloudDisplayName(ncUsername) {
+  const dn = (await getNextcloudUser(ncUsername))?.displayname;
+  return (dn && dn.trim()) ? dn.trim() : null;
 }
 
 async function getEffectiveEmail(user) {
@@ -121,7 +130,7 @@ function fmtWaterKwh(m3)   { return `${deDec(m3 * CT_DELTA_T, 1)} kWh`; }
 
 // ── HTML-Template ────────────────────────────────────────────────────────────
 
-function buildHtml(user, apartment, report, effectiveEmail) {
+function buildHtml(user, apartment, report, effectiveEmail, displayName) {
   const { currentMonth, previousMonth, previousYear } = report;
   const floorArea = apartment.floor_area_m2 ?? null;
 
@@ -233,7 +242,7 @@ function buildHtml(user, apartment, report, effectiveEmail) {
         <tr>
           <td style="padding:0 0 24px 0;">
             <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">
-              Guten Tag ${user.name || user.username},
+              Guten Tag ${displayName || user.name || user.username},
             </p>
             <p style="margin:0 0 14px;font-size:15px;line-height:1.6;">
               wir machen Ihre Verbräuche transparent! Heute erhalten Sie Ihre Verbrauchsinformation
@@ -308,12 +317,12 @@ function buildHtml(user, apartment, report, effectiveEmail) {
 </html>`;
 }
 
-function buildPlain(user, apartment, report) {
+function buildPlain(user, apartment, report, displayName) {
   const { currentMonth, previousMonth, previousYear } = report;
   const heatYoY = previousYear ? pctChange(currentMonth.heat, previousYear.heat) : null;
 
   let text = `Verbrauchsinformation ${currentMonth.monthName} – ${apartment.name}\n\n`;
-  text += `Guten Tag ${user.name || user.username},\n\n`;
+  text += `Guten Tag ${displayName || user.name || user.username},\n\n`;
   text += `Heizung: ${fmtHeat(currentMonth.heat)}`;
   if (heatYoY !== null) text += `  (${fmtPct(heatYoY)} als im Vorjahr)`;
   text += '\n';
@@ -330,9 +339,13 @@ function buildPlain(user, apartment, report) {
 
 async function sendConsumptionReport(user, apartment, report) {
   const effectiveEmail = await getEffectiveEmail(user);
+  // Anrede mit dem in Nextcloud hinterlegten Anzeigenamen, Fallback auf DB-Namen.
+  const displayName = (user.nextcloud_username
+    ? await getNextcloudDisplayName(user.nextcloud_username)
+    : null) || user.name || user.username;
 
-  const htmlContent  = buildHtml(user, apartment, report, effectiveEmail);
-  const plainContent = buildPlain(user, apartment, report);
+  const htmlContent  = buildHtml(user, apartment, report, effectiveEmail, displayName);
+  const plainContent = buildPlain(user, apartment, report, displayName);
   const subject = `Verbrauchsinformation ${report.currentMonth.monthName} – ${apartment.name}`;
 
   try {
