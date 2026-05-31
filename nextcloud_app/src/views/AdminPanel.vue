@@ -62,6 +62,81 @@
             </table>
         </section>
 
+        <!-- Readings tab -->
+        <section v-if="activeTab === 'readings'" class="sm-readings">
+            <div class="sm-readings__controls">
+                <div class="sm-field">
+                    <label>Wohnung</label>
+                    <select v-model="rdApartmentId" class="sm-select" @change="onFilterChange">
+                        <option value="">Alle Wohnungen</option>
+                        <option v-for="apt in apartments" :key="apt.id" :value="apt.id">
+                            {{ apt.name }}
+                        </option>
+                    </select>
+                </div>
+                <div class="sm-field">
+                    <label>Zählertyp</label>
+                    <select v-model="rdMeterType" class="sm-select" @change="onFilterChange">
+                        <option value="">Alle Typen</option>
+                        <option value="heat">Wärme</option>
+                        <option value="water_hot">Warmwasser</option>
+                        <option value="water_cold">Kaltwasser</option>
+                    </select>
+                </div>
+            </div>
+
+            <div v-if="rdError" class="sm-error">{{ rdError }}</div>
+
+            <table class="sm-table sm-table--readings">
+                <thead>
+                    <tr>
+                        <th class="sm-th--sort" @click="setSort('timestamp')">
+                            Zeitpunkt <span class="sm-sort">{{ sortIndicator('timestamp') }}</span>
+                        </th>
+                        <th class="sm-th--sort" @click="setSort('apartment')">
+                            Wohnung <span class="sm-sort">{{ sortIndicator('apartment') }}</span>
+                        </th>
+                        <th class="sm-th--sort" @click="setSort('meter_type')">
+                            Typ <span class="sm-sort">{{ sortIndicator('meter_type') }}</span>
+                        </th>
+                        <th class="sm-th--sort sm-th--num" @click="setSort('value')">
+                            Wert <span class="sm-sort">{{ sortIndicator('value') }}</span>
+                        </th>
+                        <th>Einheit</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-if="rdLoading">
+                        <td colspan="5" class="sm-readings__status"><NcLoadingIcon :size="28" /></td>
+                    </tr>
+                    <tr v-else-if="!readings.length">
+                        <td colspan="5" class="sm-readings__status sm-empty">Keine Messwerte vorhanden.</td>
+                    </tr>
+                    <tr v-for="r in readings" v-else :key="r.id">
+                        <td>{{ formatTime(r.timestamp) }}</td>
+                        <td>{{ r.apartment_name }}</td>
+                        <td>{{ TYPE_LABEL[r.meter_type] ?? r.meter_type }}</td>
+                        <td class="sm-td--num">{{ formatValue(r) }}</td>
+                        <td>{{ r.unit }}</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div v-if="rdTotal" class="sm-pagination">
+                <button class="sm-btn sm-btn--secondary" :disabled="rdPage === 0 || rdLoading" @click="prevPage">
+                    Zurück
+                </button>
+                <span class="sm-pagination__info">{{ rangeText }}</span>
+                <button
+                    class="sm-btn sm-btn--secondary"
+                    :disabled="(rdPage + 1) * rdPageSize >= rdTotal || rdLoading"
+                    @click="nextPage"
+                >
+                    Weiter
+                </button>
+            </div>
+        </section>
+
         <!-- Reports tab -->
         <section v-if="activeTab === 'reports'" class="sm-reports">
 
@@ -176,10 +251,13 @@ const api = useApi()
 
 const activeTab = ref('users')
 const tabs = [
-    { id: 'users',   label: 'Benutzer' },
-    { id: 'meters',  label: 'Zähler' },
-    { id: 'reports', label: 'Berichte' },
+    { id: 'users',    label: 'Benutzer' },
+    { id: 'meters',   label: 'Zähler' },
+    { id: 'readings', label: 'Messwerte' },
+    { id: 'reports',  label: 'Berichte' },
 ]
+
+const TYPE_LABEL = { heat: 'Wärme', water_hot: 'Warmwasser', water_cold: 'Kaltwasser' }
 
 // ── Users & Meters ────────────────────────────────────────────
 const users      = ref([])
@@ -211,9 +289,98 @@ watch(activeTab, (tab) => {
     if (tab === 'users'   && users.value.length   === 0) loadUsers()
     if (tab === 'meters'  && meters.value.length  === 0) loadMeters()
     if (tab === 'reports' && apartments.value.length === 0) loadApartments()
+    if (tab === 'readings') {
+        if (apartments.value.length === 0) loadApartments()
+        if (readings.value.length === 0) loadReadings()
+    }
 })
 
 onMounted(loadUsers)
+
+// ── Readings tab ──────────────────────────────────────────────
+const readings      = ref([])
+const rdTotal       = ref(0)
+const rdLoading     = ref(false)
+const rdError       = ref(null)
+const rdApartmentId = ref('')
+const rdMeterType   = ref('')
+const rdSort        = ref('timestamp')
+const rdOrder       = ref('desc')
+const rdPage        = ref(0)
+const rdPageSize    = 50
+
+const rangeText = computed(() => {
+    if (!rdTotal.value) return '0 Einträge'
+    const from = rdPage.value * rdPageSize + 1
+    const to = Math.min((rdPage.value + 1) * rdPageSize, rdTotal.value)
+    return `${from}–${to} von ${rdTotal.value}`
+})
+
+async function loadReadings() {
+    rdLoading.value = true
+    rdError.value = null
+    try {
+        const params = new URLSearchParams({
+            sort: rdSort.value,
+            order: rdOrder.value,
+            limit: String(rdPageSize),
+            offset: String(rdPage.value * rdPageSize),
+        })
+        if (rdApartmentId.value) params.set('apartment_id', rdApartmentId.value)
+        if (rdMeterType.value) params.set('meter_type', rdMeterType.value)
+        const res = await api.get(`/api/admin/readings?${params.toString()}`)
+        readings.value = res.readings
+        rdTotal.value = res.total
+    } catch (e) {
+        rdError.value = e.message
+        readings.value = []
+        rdTotal.value = 0
+    } finally {
+        rdLoading.value = false
+    }
+}
+
+function onFilterChange() {
+    rdPage.value = 0
+    loadReadings()
+}
+
+function setSort(key) {
+    if (rdSort.value === key) {
+        rdOrder.value = rdOrder.value === 'asc' ? 'desc' : 'asc'
+    } else {
+        rdSort.value = key
+        rdOrder.value = key === 'timestamp' ? 'desc' : 'asc'
+    }
+    rdPage.value = 0
+    loadReadings()
+}
+
+function sortIndicator(key) {
+    if (rdSort.value !== key) return ''
+    return rdOrder.value === 'asc' ? '▲' : '▼'
+}
+
+function prevPage() {
+    if (rdPage.value > 0) { rdPage.value--; loadReadings() }
+}
+
+function nextPage() {
+    if ((rdPage.value + 1) * rdPageSize < rdTotal.value) { rdPage.value++; loadReadings() }
+}
+
+function formatTime(ts) {
+    if (!ts) return ''
+    return new Date(ts).toLocaleString('de-DE', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+    })
+}
+
+function formatValue(r) {
+    const v = Number(r.value ?? 0)
+    return Number.isInteger(v) ? String(v) : v.toFixed(3)
+}
 
 // ── Reports tab ───────────────────────────────────────────────
 const reportApartmentId = ref(null)
@@ -518,4 +685,59 @@ function heatDiff(current, ref) {
 
 .sm-loading { display: flex; justify-content: center; padding: 48px; }
 .sm-error   { color: var(--color-error); padding: 16px; }
+
+/* ── Readings ──────────────────────────────────────────────── */
+.sm-readings__controls {
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.sm-table--readings {
+    table-layout: auto;
+}
+
+.sm-th--sort {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.sm-th--sort:hover {
+    color: var(--color-main-text);
+}
+
+.sm-sort {
+    font-size: 0.8em;
+    color: var(--color-primary-element);
+}
+
+.sm-th--num,
+.sm-td--num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.sm-readings__status {
+    text-align: center;
+    padding: 32px;
+}
+
+.sm-empty {
+    color: var(--color-text-maxcontrast);
+}
+
+.sm-pagination {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.sm-pagination__info {
+    font-size: 0.85em;
+    color: var(--color-text-maxcontrast);
+}
 </style>
