@@ -60,14 +60,17 @@ async function getNextcloudEmail(ncUsername) {
 }
 
 async function getEffectiveEmail(user) {
-  if (!isPlaceholderEmail(user.email)) return user.email;
+  // Die in Nextcloud hinterlegte E-Mail-Adresse ist maßgeblich.
   if (user.nextcloud_username) {
     const ncEmail = await getNextcloudEmail(user.nextcloud_username);
     if (ncEmail) {
       console.log(`NC-E-Mail für ${user.username}: ${ncEmail}`);
       return ncEmail;
     }
+    console.warn(`Keine NC-E-Mail für ${user.username} (${user.nextcloud_username}) – fällt auf DB-Adresse zurück`);
   }
+  // Fallback: lokale DB-Adresse, sofern kein Platzhalter.
+  if (!isPlaceholderEmail(user.email)) return user.email;
   return null;
 }
 

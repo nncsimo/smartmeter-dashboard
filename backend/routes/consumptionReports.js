@@ -72,13 +72,15 @@ router.post('/reports/send/:apartmentId/:year/:month',
       
       // Finde Benutzer mit aktivierten Berichten (Allowlist während Testphase berücksichtigen)
       const users = allUsers.filter(u => {
-        const hasEmail = !!u.email;
+        // Empfänger braucht entweder eine DB-Adresse oder einen NC-Account
+        // (E-Mail wird in sendConsumptionReport bevorzugt aus Nextcloud aufgelöst).
+        const hasRecipient = !!u.email || !!u.nextcloud_username;
         const reportsEnabled = u.receive_consumption_reports === 1;
         const allowed = isUserAllowedToReceiveReports(u);
 
-        console.log(`User ${u.username}: email=${hasEmail}, reports=${u.receive_consumption_reports}, allowlist=${allowed}`);
+        console.log(`User ${u.username}: recipient=${hasRecipient}, reports=${u.receive_consumption_reports}, allowlist=${allowed}`);
 
-        return hasEmail && reportsEnabled && allowed;
+        return hasRecipient && reportsEnabled && allowed;
       });
 
       if (users.length === 0) {
@@ -154,7 +156,7 @@ router.post('/reports/send-all/:year/:month',
         const users = dbFunctions.getAllUsers.all()
           .filter(u =>
             u.apartment_id === apartment.id &&
-            u.email &&
+            (u.email || u.nextcloud_username) &&
             u.receive_consumption_reports === 1 &&
             isUserAllowedToReceiveReports(u)
           );
