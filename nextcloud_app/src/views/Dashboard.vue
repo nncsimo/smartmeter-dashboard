@@ -121,7 +121,7 @@ async function loadApartments() {
     loadingApartments.value = true
     apartmentsError.value = null
     try {
-        const data = await api.get('/api/apartments')
+        const data = await api.get('/api/my-apartments')
         apartments.value = data
         if (data.length > 0) selectedApartmentId.value = data[0].id
     } catch (e) {
@@ -156,7 +156,9 @@ async function loadReadings(apartmentId) {
                 .map(type => ({ ...current[type], meter_type: type }))
         }
 
-        monthlyRows.value = Array.isArray(monthly) ? monthly : []
+        // Nov/Dec 2025 are incomplete (rollout gap) — exclude from charts and comparisons
+        monthlyRows.value = (Array.isArray(monthly) ? monthly : [])
+            .filter(r => r.month !== '2025-11' && r.month !== '2025-12')
     } catch (e) {
         readingsError.value = e.message
     } finally {
