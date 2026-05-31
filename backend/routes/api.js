@@ -35,6 +35,33 @@ router.get('/apartments', authenticateToken, (req, res) => {
 });
 
 /**
+ * GET /api/my-apartments
+ * Wohnungen, auf die der eingeloggte Nutzer Zugriff hat.
+ * Admin: alle; Owner/Mieter: zugeordnete (user_apartments), Fallback apartment_id.
+ * Spiegelt die Logik von checkApartmentAccess (auth.js) wider.
+ */
+router.get('/my-apartments', authenticateToken, (req, res) => {
+  try {
+    const all = dbFunctions.getAllApartments.all();
+
+    if (req.user.role === 'admin') {
+      return res.json(all);
+    }
+
+    const joined = dbFunctions.getUserApartments.all(req.user.id);
+    let ids = joined.map(a => a.id);
+    if (ids.length === 0 && req.user.apartment_id) {
+      ids = [req.user.apartment_id];
+    }
+
+    res.json(all.filter(a => ids.includes(a.id)));
+  } catch (error) {
+    console.error('Fehler beim Abrufen der eigenen Wohnungen:', error);
+    res.status(500).json({ error: 'Serverfehler' });
+  }
+});
+
+/**
  * GET /api/apartments/:id
  * Einzelne Wohnung abrufen
  */
