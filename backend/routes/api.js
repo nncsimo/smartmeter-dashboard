@@ -1184,7 +1184,7 @@ router.put('/users/:id', authenticateToken, (req, res) => {
     updateEmail,
     updateRole,
     updateApartmentId,
-    updateReceiveReports,
+    updateReports,
     userId
     );
     

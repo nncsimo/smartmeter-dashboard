@@ -8,7 +8,10 @@ SERVICE="smartmeter"
 SSH_KEY="$HOME/.ssh/id_ed25519"
 
 # .env is managed on the server and must never be overwritten/deleted by deploy.
-rsync -av --delete \
+# --chown forces files to land owned by the service user (www-data); without it,
+# rsync -a preserves the local uid (1000), making the backend dir unwritable for
+# www-data and breaking SQLite writes (SQLITE_READONLY_DIRECTORY).
+rsync -av --delete --chown=www-data:www-data \
   --exclude='node_modules' --exclude='.git' --exclude='.env' \
   --exclude='*.db' --exclude='*.db-*' \
   -e "ssh -i $SSH_KEY" ./backend/ "$SERVER:$REMOTE_PATH/"
