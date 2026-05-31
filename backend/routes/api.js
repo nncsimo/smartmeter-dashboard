@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { dbFunctions, dbUtils } = require('../database');
+const { db, dbFunctions, dbUtils } = require('../database');
 const { authenticateToken, requireRole, checkApartmentAccess, hashPassword } = require('../auth');
 const { generateConsumptionPDF } = require('../services/pdfService');
 const { loginValidator, emailValidator, meterReadingValidator } = require('../middleware/validators');
@@ -653,6 +653,62 @@ router.get('/readings', authenticateToken, requireRole('admin', 'owner'), (req, 
     res.json(readings);
   } catch (error) {
     console.error('Fehler beim Abrufen aller Zählerstände:', error);
+    res.status(500).json({ error: 'Serverfehler' });
+  }
+});
+
+/**
+ * GET /api/admin/readings
+ * Paginierte Zählerstände für die Admin-Tabelle, mit Filter (Wohnung, Zählertyp)
+ * und Sortierung. Nur Admin.
+ *
+ * Query: apartment_id, meter_type, sort (timestamp|apartment|meter_type|value|id),
+ *        order (asc|desc), limit (max 500), offset
+ * Antwort: { readings, total, limit, offset }
+ */
+router.get('/admin/readings', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    // Whitelist gegen SQL-Injection — Spaltennamen dürfen nicht aus Nutzereingabe stammen
+    const SORTABLE = {
+      timestamp: 'mr.timestamp',
+      apartment: 'a.name',
+      meter_type: 'mr.meter_type',
+      value: 'mr.value',
+      id: 'mr.id',
+    };
+    const sortCol = SORTABLE[req.query.sort] || 'mr.timestamp';
+    const order = String(req.query.order).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+
+    const limit = Math.min(Math.max(parseInt(req.query.limit) || 50, 1), 500);
+    const offset = Math.max(parseInt(req.query.offset) || 0, 0);
+
+    const filters = [];
+    const vals = [];
+    if (req.query.apartment_id) {
+      filters.push('mr.apartment_id = ?');
+      vals.push(parseInt(req.query.apartment_id));
+    }
+    if (req.query.meter_type) {
+      filters.push('mr.meter_type = ?');
+      vals.push(req.query.meter_type);
+    }
+    const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+
+    const total = db.prepare(`SELECT COUNT(*) AS c FROM meter_readings mr ${where}`).get(...vals).c;
+
+    const readings = db.prepare(`
+      SELECT mr.id, mr.apartment_id, a.name AS apartment_name,
+             mr.meter_type, mr.value, mr.unit, mr.timestamp
+      FROM meter_readings mr
+      JOIN apartments a ON mr.apartment_id = a.id
+      ${where}
+      ORDER BY ${sortCol} ${order}, mr.id ${order}
+      LIMIT ? OFFSET ?
+    `).all(...vals, limit, offset);
+
+    res.json({ readings, total, limit, offset });
+  } catch (error) {
+    console.error('Fehler beim Abrufen der Zählerstände (Admin):', error);
     res.status(500).json({ error: 'Serverfehler' });
   }
 });
