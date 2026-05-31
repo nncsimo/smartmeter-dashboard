@@ -16,8 +16,8 @@
             description="Automatisch generierte Verbrauchsberichte per E-Mail"
         >
             <NcCheckboxRadioSwitch
-                :checked="receiveReports"
-                @update:checked="toggleReports"
+                :model-value="receiveReports"
+                @update:model-value="toggleReports"
             >
                 Monatliche Berichte empfangen
             </NcCheckboxRadioSwitch>
