@@ -27,26 +27,28 @@
             <div v-else-if="readingsError" class="sm-error">{{ readingsError }}</div>
 
             <template v-else>
-                <!-- Current readings — list view -->
-                <h3 v-if="currentMeters.length" class="sm-section-heading">Zählerstände</h3>
-                <div v-if="currentMeters.length" class="sm-list">
-                    <div
-                        v-for="meter in currentMeters"
-                        :key="meter.meter_id ?? meter.meter_type"
-                        class="sm-list__row"
-                    >
-                        <span class="sm-list__bar" :style="{ background: TYPE_COLOR[meter.meter_type] }" />
-                        <component :is="TYPE_ICON[meter.meter_type]" :size="18" class="sm-list__icon"
-                                   :style="{ color: TYPE_COLOR[meter.meter_type] }" />
-                        <span class="sm-list__name">{{ meter.meter_name || TYPE_LABEL[meter.meter_type] }}</span>
-                        <span class="sm-list__value">
-                            {{ formatValue(meter) }}
-                            <span class="sm-list__unit">{{ meter.unit }}</span>
-                        </span>
-                        <span class="sm-list__time">{{ formatTime(meter.timestamp) }}</span>
+                <!-- Current readings — list view (hidden for tenants) -->
+                <template v-if="authStore.canSeeAll">
+                    <h3 v-if="currentMeters.length" class="sm-section-heading">Zählerstände</h3>
+                    <div v-if="currentMeters.length" class="sm-list">
+                        <div
+                            v-for="meter in currentMeters"
+                            :key="meter.meter_id ?? meter.meter_type"
+                            class="sm-list__row"
+                        >
+                            <span class="sm-list__bar" :style="{ background: TYPE_COLOR[meter.meter_type] }" />
+                            <component :is="TYPE_ICON[meter.meter_type]" :size="18" class="sm-list__icon"
+                                       :style="{ color: TYPE_COLOR[meter.meter_type] }" />
+                            <span class="sm-list__name">{{ meter.meter_name || TYPE_LABEL[meter.meter_type] }}</span>
+                            <span class="sm-list__value">
+                                {{ formatValue(meter) }}
+                                <span class="sm-list__unit">{{ meter.unit }}</span>
+                            </span>
+                            <span class="sm-list__time">{{ formatTime(meter.timestamp) }}</span>
+                        </div>
                     </div>
-                </div>
-                <p v-else class="sm-empty">Keine aktuellen Messwerte vorhanden.</p>
+                    <p v-else class="sm-empty">Keine aktuellen Messwerte vorhanden.</p>
+                </template>
 
                 <!-- Monthly consumption -->
                 <div v-if="monthlyRows.length" class="sm-chart-section">
