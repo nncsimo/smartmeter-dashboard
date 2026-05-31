@@ -13,7 +13,7 @@
                 </NcAppNavigationItem>
 
                 <NcAppNavigationItem
-                    v-if="authStore.canSeeAll"
+                    v-if="authStore.isAdmin"
                     name="Verwaltung"
                     :to="{ name: 'admin' }"
                     :active="$route.name === 'admin'"
@@ -30,6 +30,28 @@
                 >
                     <template #icon>
                         <AccountIcon :size="20" />
+                    </template>
+                </NcAppNavigationItem>
+
+                <NcAppNavigationItem
+                    name="Energiespartipps"
+                    :to="{ name: 'tips' }"
+                    :active="$route.name === 'tips'"
+                >
+                    <template #icon>
+                        <LightbulbOutlineIcon :size="20" />
+                    </template>
+                </NcAppNavigationItem>
+            </template>
+
+            <template #footer>
+                <NcAppNavigationItem
+                    name="Impressum & Datenschutz"
+                    :to="{ name: 'legal' }"
+                    :active="$route.name === 'legal'"
+                >
+                    <template #icon>
+                        <ScaleBalanceIcon :size="20" />
                     </template>
                 </NcAppNavigationItem>
             </template>
@@ -59,6 +81,8 @@ import { NcContent, NcAppNavigation, NcAppNavigationItem, NcAppContent, NcLoadin
 import HomeIcon from 'vue-material-design-icons/Home.vue'
 import CogIcon from 'vue-material-design-icons/Cog.vue'
 import AccountIcon from 'vue-material-design-icons/Account.vue'
+import LightbulbOutlineIcon from 'vue-material-design-icons/LightbulbOutline.vue'
+import ScaleBalanceIcon from 'vue-material-design-icons/ScaleBalance.vue'
 import { useAuthStore } from './stores/auth.js'
 
 const authStore = useAuthStore()
