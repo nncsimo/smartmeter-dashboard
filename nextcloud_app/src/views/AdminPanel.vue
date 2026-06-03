@@ -100,23 +100,27 @@
                             Typ <span class="sm-sort">{{ sortIndicator('meter_type') }}</span>
                         </th>
                         <th class="sm-th--sort sm-th--num" @click="setSort('value')">
-                            Wert <span class="sm-sort">{{ sortIndicator('value') }}</span>
+                            Messwert <span class="sm-sort">{{ sortIndicator('value') }}</span>
+                        </th>
+                        <th class="sm-th--sort sm-th--num" @click="setSort('meter_reading')">
+                            Zählerstand <span class="sm-sort">{{ sortIndicator('meter_reading') }}</span>
                         </th>
                         <th>Einheit</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr v-if="rdLoading">
-                        <td colspan="5" class="sm-readings__status"><NcLoadingIcon :size="28" /></td>
+                        <td colspan="6" class="sm-readings__status"><NcLoadingIcon :size="28" /></td>
                     </tr>
                     <tr v-else-if="!readings.length">
-                        <td colspan="5" class="sm-readings__status sm-empty">Keine Messwerte vorhanden.</td>
+                        <td colspan="6" class="sm-readings__status sm-empty">Keine Messwerte vorhanden.</td>
                     </tr>
                     <tr v-for="r in readings" v-else :key="r.id">
                         <td>{{ formatTime(r.timestamp) }}</td>
                         <td>{{ r.apartment_name }}</td>
                         <td>{{ TYPE_LABEL[r.meter_type] ?? r.meter_type }}</td>
-                        <td class="sm-td--num">{{ formatValue(r) }}</td>
+                        <td class="sm-td--num">{{ formatValue(r.value) }}</td>
+                        <td class="sm-td--num">{{ formatValue(r.meter_reading) }}</td>
                         <td>{{ r.unit }}</td>
                     </tr>
                 </tbody>
@@ -377,8 +381,8 @@ function formatTime(ts) {
     })
 }
 
-function formatValue(r) {
-    const v = Number(r.value ?? 0)
+function formatValue(value) {
+    const v = Number(value ?? 0)
     return Number.isInteger(v) ? String(v) : v.toFixed(3)
 }
 
