@@ -674,6 +674,7 @@ router.get('/admin/readings', authenticateToken, requireRole('admin'), (req, res
       apartment: 'a.name',
       meter_type: 'mr.meter_type',
       value: 'mr.value',
+      meter_reading: 'meter_reading',
       id: 'mr.id',
     };
     const sortCol = SORTABLE[req.query.sort] || 'mr.timestamp';
@@ -698,9 +699,12 @@ router.get('/admin/readings', authenticateToken, requireRole('admin'), (req, res
 
     const readings = db.prepare(`
       SELECT mr.id, mr.apartment_id, a.name AS apartment_name,
-             mr.meter_type, mr.value, mr.unit, mr.timestamp
+             mr.meter_type, mr.value, mr.unit, mr.timestamp,
+             m.initial_value,
+             (mr.value + COALESCE(m.initial_value, 0)) AS meter_reading
       FROM meter_readings mr
       JOIN apartments a ON mr.apartment_id = a.id
+      LEFT JOIN meters m ON mr.meter_id = m.id
       ${where}
       ORDER BY ${sortCol} ${order}, mr.id ${order}
       LIMIT ? OFFSET ?

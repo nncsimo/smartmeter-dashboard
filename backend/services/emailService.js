@@ -144,6 +144,11 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
   const nextMonthName = new Date(curYear, curMon + 1, 1)
     .toLocaleDateString('de-DE', { month: 'long' });
 
+  // Vorjahresmonat-Label – auch wenn (noch) keine Werte vorliegen.
+  const prevYearLabel = new Date(curYear - 1, curMon - 1)
+    .toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  const NO_DATA = 'keine Messwerte';
+
   const NAV   = '#0d1b35';
   const GREEN = '#3dd68c';
   const GRAY  = '#8fa3b8';
@@ -160,11 +165,13 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
   function sectionBlock(title, rows, avgText) {
     const rowsHtml = rows.map((r, i) => {
       const isMain = i === 0;
+      const valueColor  = r.na ? GRAY : WHITE;
+      const valueWeight = r.na ? '400' : '700';
       return `
         <tr>
           <td style="padding:${isMain ? '20px 28px 6px' : '14px 28px 6px'};">
             <div style="font-size:12px;color:${GRAY};margin-bottom:4px;">${r.label}</div>
-            <div style="font-size:${isMain ? '22px' : '16px'};font-weight:700;color:${WHITE};">
+            <div style="font-size:${isMain ? '22px' : '16px'};font-weight:${valueWeight};color:${valueColor};">
               ${r.value}
               ${r.sub ? `<span style="font-size:${isMain ? '14px' : '12px'};font-weight:400;color:${GRAY};">&nbsp;&nbsp;${r.sub}</span>` : ''}
               ${r.badge || ''}
@@ -200,6 +207,9 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
   if (previousMonth) {
     heatRows.push({ label: previousMonth.monthName, value: fmtHeat(previousMonth.heat) });
   }
+  heatRows.push(previousYear
+    ? { label: prevYearLabel, value: fmtHeat(previousYear.heat) }
+    : { label: prevYearLabel, value: NO_DATA, na: true });
   const heatAvg = dinHeat
     ? `In vergleichbaren Wohnungen liegt der durchschnittliche monatliche Verbrauch bei <strong style="color:${WHITE};">${fmtHeat(dinHeat)}</strong>.`
     : null;
@@ -219,6 +229,13 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
       sub: `(${fmtWaterKwh(previousMonth.waterHot)})`,
     });
   }
+  waterRows.push(previousYear
+    ? {
+        label: prevYearLabel,
+        value: fmtWater(previousYear.waterHot),
+        sub: `(${fmtWaterKwh(previousYear.waterHot)})`,
+      }
+    : { label: prevYearLabel, value: NO_DATA, na: true });
   const waterAvg = dinWaterHot
     ? `In vergleichbaren Wohnungen liegt der durchschnittliche monatliche Verbrauch bei <strong style="color:${WHITE};">${fmtWater(dinWaterHot / CT_DELTA_T)}&nbsp;&nbsp;(${fmtHeat(dinWaterHot)})</strong>.`
     : null;
@@ -229,6 +246,9 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
   if (previousMonth) {
     coldRows.push({ label: previousMonth.monthName, value: fmtWater(previousMonth.waterCold) });
   }
+  coldRows.push(previousYear
+    ? { label: prevYearLabel, value: fmtWater(previousYear.waterCold) }
+    : { label: prevYearLabel, value: NO_DATA, na: true });
 
   return `<!DOCTYPE html>
 <html lang="de">
@@ -321,16 +341,24 @@ function buildPlain(user, apartment, report, displayName) {
   const { currentMonth, previousMonth, previousYear } = report;
   const heatYoY = previousYear ? pctChange(currentMonth.heat, previousYear.heat) : null;
 
+  const [curYear, curMon] = currentMonth.monthStr.split('-').map(Number);
+  const prevYearLabel = new Date(curYear - 1, curMon - 1)
+    .toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  const NO_DATA = 'keine Messwerte';
+
   let text = `Verbrauchsinformation ${currentMonth.monthName} – ${apartment.name}\n\n`;
   text += `Guten Tag ${displayName || user.name || user.username},\n\n`;
   text += `Heizung: ${fmtHeat(currentMonth.heat)}`;
   if (heatYoY !== null) text += `  (${fmtPct(heatYoY)} als im Vorjahr)`;
   text += '\n';
   if (previousMonth) text += `  Vormonat: ${fmtHeat(previousMonth.heat)}\n`;
+  text += `  ${prevYearLabel}: ${previousYear ? fmtHeat(previousYear.heat) : NO_DATA}\n`;
   text += `\nWarmwasser: ${fmtWater(currentMonth.waterHot)}  (${fmtWaterKwh(currentMonth.waterHot)})\n`;
   if (previousMonth) text += `  Vormonat: ${fmtWater(previousMonth.waterHot)}\n`;
+  text += `  ${prevYearLabel}: ${previousYear ? `${fmtWater(previousYear.waterHot)}  (${fmtWaterKwh(previousYear.waterHot)})` : NO_DATA}\n`;
   text += `\nKaltwasser: ${fmtWater(currentMonth.waterCold)}\n`;
   if (previousMonth) text += `  Vormonat: ${fmtWater(previousMonth.waterCold)}\n`;
+  text += `  ${prevYearLabel}: ${previousYear ? fmtWater(previousYear.waterCold) : NO_DATA}\n`;
   text += `\n---\nE-Mail-Empfang verwalten: ${APP_SETTINGS_URL}\n`;
   return text;
 }
