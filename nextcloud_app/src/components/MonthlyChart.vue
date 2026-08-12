@@ -1,5 +1,54 @@
 <template>
     <div class="monthly-chart">
+        <div class="mc-range-control">
+            <div class="mc-range-mode">
+                <button
+                    class="mc-unit-btn"
+                    :class="{ 'mc-unit-btn--active': rangeMode === 'preset' }"
+                    @click="rangeMode = 'preset'"
+                >Letzte Monate</button>
+                <button
+                    class="mc-unit-btn"
+                    :class="{ 'mc-unit-btn--active': rangeMode === 'custom' }"
+                    @click="rangeMode = 'custom'"
+                >Zeitraum</button>
+            </div>
+
+            <template v-if="rangeMode === 'preset'">
+                <div class="mc-slider-row">
+                    <input
+                        type="range"
+                        min="1"
+                        :max="sliderMax"
+                        v-model.number="monthsToShow"
+                        class="mc-slider"
+                        list="mc-slider-ticks"
+                    >
+                    <datalist id="mc-slider-ticks">
+                        <option v-for="p in PRESETS.filter(p => p <= sliderMax)" :key="p" :value="p" />
+                    </datalist>
+                    <span class="mc-slider-value">{{ monthsToShow }} {{ monthsToShow === 1 ? 'Monat' : 'Monate' }}</span>
+                </div>
+                <div class="mc-preset-buttons">
+                    <button
+                        v-for="p in PRESETS.filter(p => p <= sliderMax)"
+                        :key="p"
+                        class="mc-unit-btn"
+                        :class="{ 'mc-unit-btn--active': monthsToShow === p }"
+                        @click="monthsToShow = p"
+                    >{{ p }}</button>
+                </div>
+            </template>
+
+            <template v-else>
+                <div class="mc-custom-row">
+                    <input type="month" v-model="customStart" :max="customEnd || undefined" class="mc-month-input">
+                    <span>bis</span>
+                    <input type="month" v-model="customEnd" :min="customStart || undefined" class="mc-month-input">
+                </div>
+            </template>
+        </div>
+
         <div v-for="chart in charts" :key="chart.key" class="monthly-chart__block">
             <div class="monthly-chart__title">
                 <span class="monthly-chart__dot" :style="{ background: chart.color }" />
@@ -25,7 +74,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 
 const emit = defineEmits(['update:hotWaterUnit'])
 import { Bar } from 'vue-chartjs'
@@ -88,12 +137,42 @@ function dinRef(type, yearMonth, floorAreaM2) {
     return null
 }
 
-const labels = computed(() =>
+// Full, unwindowed month list — needed intact for year-over-year tooltip lookback
+const allLabels = computed(() =>
     [...new Set(props.rows.map(r => r.month))].sort()
 )
 
+// ── Month-range selector ────────────────────────────────────────────
+const PRESETS = [1, 3, 6, 12]
+const DEFAULT_MONTHS = 6
+const MAX_MONTHS = 36
+
+const rangeMode = ref('preset')     // 'preset' | 'custom'
+const monthsToShow = ref(DEFAULT_MONTHS)
+const customStart = ref(null)       // 'YYYY-MM', bound to <input type="month">
+const customEnd = ref(null)
+
+const sliderMax = computed(() => Math.min(Math.max(allLabels.value.length, 1), MAX_MONTHS))
+
+watch(sliderMax, (max) => {
+    if (monthsToShow.value > max) monthsToShow.value = max
+})
+
+// What's actually plotted — windowed by preset month-count or custom range
+const windowedLabels = computed(() => {
+    const all = allLabels.value
+    if (rangeMode.value === 'custom' && customStart.value && customEnd.value) {
+        const [start, end] = customStart.value <= customEnd.value
+            ? [customStart.value, customEnd.value]
+            : [customEnd.value, customStart.value]
+        return all.filter(m => m >= start && m <= end)
+    }
+    const n = Math.min(monthsToShow.value, all.length)
+    return all.slice(Math.max(0, all.length - n))
+})
+
 const displayLabels = computed(() =>
-    labels.value.map(m => {
+    windowedLabels.value.map(m => {
         const [year, month] = m.split('-')
         return new Date(parseInt(year), parseInt(month) - 1)
             .toLocaleDateString('de-DE', { month: 'short', year: '2-digit' })
@@ -119,10 +198,17 @@ const charts = computed(() => {
             valueMap[r.month] = (valueMap[r.month] || 0) + parseFloat(r.consumption || 0)
         })
 
-        const rawData = labels.value.map(m => valueMap[m] ?? 0)
-        const data = type === 'water_hot' && props.hotWaterUnit === 'kWh'
-            ? rawData.map(v => parseFloat((v * CT_DELTA_T).toFixed(1)))
-            : rawData
+        const convert = (v) => (type === 'water_hot' && props.hotWaterUnit === 'kWh')
+            ? parseFloat((v * CT_DELTA_T).toFixed(1))
+            : v
+
+        const rawData = windowedLabels.value.map(m => valueMap[m] ?? 0)
+        const data = rawData.map(convert)
+
+        // Full (unwindowed) per-month values, in display unit — used for YoY tooltip
+        // lookback so it still works when the previous year's month is outside the window.
+        const fullValueMap = {}
+        allLabels.value.forEach(m => { fullValueMap[m] = convert(valueMap[m] ?? 0) })
 
         const datasets = [{
             label:           meta.label,
@@ -131,9 +217,10 @@ const charts = computed(() => {
             borderColor:     meta.color,
             borderWidth: 2,
             borderRadius: 4,
+            fullValueMap,
         }]
 
-        const refValues = labels.value.map(m => dinRef(type, m, props.floorAreaM2))
+        const refValues = windowedLabels.value.map(m => dinRef(type, m, props.floorAreaM2))
         if (refValues.some(v => v !== null)) {
             datasets.push({
                 label:           DIN_DATASET_LABEL,
@@ -159,14 +246,18 @@ const charts = computed(() => {
             const meterRows = coldRows.filter(r => (r.meter_id ?? null) === mid)
             const name = meterRows[0]?.meter_name || (stacked ? `Zähler ${i + 1}` : meta.label)
             const shade = stacked ? (COLD_SHADES[i % COLD_SHADES.length]) : { bg: meta.bg, border: meta.color }
+            const monthValue = (m) => parseFloat(meterRows.find(r => r.month === m)?.consumption ?? 0)
+            const fullValueMap = {}
+            allLabels.value.forEach(m => { fullValueMap[m] = monthValue(m) })
             return {
                 label:           name,
-                data:            labels.value.map(m => parseFloat(meterRows.find(r => r.month === m)?.consumption ?? 0)),
+                data:            windowedLabels.value.map(monthValue),
                 backgroundColor: shade.bg,
                 borderColor:     shade.border,
                 borderWidth: 2,
                 borderRadius: stacked && i === meterIds.length - 1 ? 4 : 0,
                 stack:           stacked ? 'cold' : undefined,
+                fullValueMap,
             }
         })
 
@@ -252,13 +343,12 @@ function buildOptions(chart) {
                         }
                         // YoY comparison only for first (actual) dataset
                         if (ctx.datasetIndex === 0) {
-                            const month = labels.value[ctx.dataIndex]
+                            const month = windowedLabels.value[ctx.dataIndex]
                             const [year, mon] = month.split('-')
                             const prevYM = `${parseInt(year) - 1}-${mon}`
-                            const prevIdx = labels.value.indexOf(prevYM)
-                            const ds0 = ctx.chart.data.datasets[0].data
-                            if (prevIdx >= 0 && ds0[prevIdx] > 0) {
-                                const pct = Math.round(((val - ds0[prevIdx]) / ds0[prevIdx]) * 100)
+                            const prevVal = ctx.dataset.fullValueMap ? ctx.dataset.fullValueMap[prevYM] : undefined
+                            if (prevVal !== undefined && prevVal > 0) {
+                                const pct = Math.round(((val - prevVal) / prevVal) * 100)
                                 const arrow = pct <= 0 ? `↓ ${Math.abs(pct)}%` : `↑ ${pct}%`
                                 return ` ${formatted} ${unit}  (${arrow} ggü. Vorjahr)`
                             }
@@ -349,5 +439,59 @@ function buildOptions(chart) {
     background: var(--color-primary-element);
     color: var(--color-primary-element-text);
     border-color: var(--color-primary-element);
+}
+
+.mc-range-control {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 20px;
+    padding: 12px 16px;
+    background: var(--color-main-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-large);
+}
+
+.mc-range-mode,
+.mc-preset-buttons {
+    display: flex;
+    gap: 4px;
+}
+
+.mc-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.mc-slider {
+    flex: 1;
+    accent-color: var(--color-primary-element);
+}
+
+.mc-slider-value {
+    font-size: 0.85em;
+    font-weight: 600;
+    color: var(--color-text-maxcontrast);
+    white-space: nowrap;
+    min-width: 70px;
+    text-align: right;
+}
+
+.mc-custom-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85em;
+    color: var(--color-text-maxcontrast);
+}
+
+.mc-month-input {
+    padding: 4px 8px;
+    border: 1px solid var(--color-border-dark);
+    border-radius: var(--border-radius);
+    background: var(--color-main-background);
+    color: var(--color-main-text);
+    font-size: 0.9em;
 }
 </style>

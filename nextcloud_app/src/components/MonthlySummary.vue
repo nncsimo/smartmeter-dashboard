@@ -18,8 +18,9 @@
                     <div class="ms__comp-group">
                         <span class="ms__comp-heading">Vergleich mit Durchschnitt</span>
                         <template v-if="item.din !== null">
-                            <div class="ms__comp" :class="item.din.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
-                                <span class="ms__comp-pct">{{ item.din.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.din.pct) }}&thinsp;%</span>
+                            <div class="ms__comp" :class="compClass(item.din)">
+                                <span v-if="item.din.noPercent" class="ms__comp-pct">neu</span>
+                                <span v-else class="ms__comp-pct">{{ compArrow(item.din) }} {{ Math.abs(item.din.pct) }}%</span>
                                 <span class="ms__comp-abs">{{ fmtDiff(item.din.diff, item.unit) }}&thinsp;{{ item.unit }}</span>
                             </div>
                         </template>
@@ -31,8 +32,9 @@
                 <div class="ms__comp-group">
                     <span class="ms__comp-heading">Vergleich mit {{ formatMonth(prevMonth) }}</span>
                     <template v-if="item.prevMonth !== null">
-                        <div class="ms__comp" :class="item.prevMonth.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
-                            <span class="ms__comp-pct">{{ item.prevMonth.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.prevMonth.pct) }}&thinsp;%</span>
+                        <div class="ms__comp" :class="compClass(item.prevMonth)">
+                            <span v-if="item.prevMonth.noPercent" class="ms__comp-pct">neu</span>
+                            <span v-else class="ms__comp-pct">{{ compArrow(item.prevMonth) }} {{ Math.abs(item.prevMonth.pct) }}%</span>
                             <span class="ms__comp-abs">{{ fmtDiff(item.prevMonth.diff, item.unit) }}&thinsp;{{ item.unit }}</span>
                         </div>
                     </template>
@@ -43,8 +45,9 @@
                 <div class="ms__comp-group">
                     <span class="ms__comp-heading">Vergleich mit {{ formatMonth(prevYearMonth) }}</span>
                     <template v-if="item.prevYear !== null">
-                        <div class="ms__comp" :class="item.prevYear.pct <= 0 ? 'ms__comp--less' : 'ms__comp--more'">
-                            <span class="ms__comp-pct">{{ item.prevYear.pct <= 0 ? '↓' : '↑' }}&nbsp;{{ Math.abs(item.prevYear.pct) }}&thinsp;%</span>
+                        <div class="ms__comp" :class="compClass(item.prevYear)">
+                            <span v-if="item.prevYear.noPercent" class="ms__comp-pct">neu</span>
+                            <span v-else class="ms__comp-pct">{{ compArrow(item.prevYear) }} {{ Math.abs(item.prevYear.pct) }}%</span>
                             <span class="ms__comp-abs">{{ fmtDiff(item.prevYear.diff, item.unit) }}&thinsp;{{ item.unit }}</span>
                         </div>
                     </template>
@@ -144,8 +147,22 @@ function aggregateByType(month) {
 }
 
 function comparison(current, refVal) {
-    if (refVal == null || refVal === 0) return null
-    return { pct: Math.round(((current - refVal) / refVal) * 100), diff: current - refVal }
+    if (refVal == null) return null
+    if (refVal === 0 && current === 0) return { pct: 0, diff: 0, noPercent: false }
+    if (refVal === 0 && current !== 0) return { pct: null, diff: current, noPercent: true }
+    return { pct: Math.round(((current - refVal) / refVal) * 100), diff: current - refVal, noPercent: false }
+}
+
+function compClass(comp) {
+    if (comp.noPercent) return 'ms__comp--more'
+    if (comp.pct === 0) return 'ms__comp--neutral'
+    return comp.pct < 0 ? 'ms__comp--less' : 'ms__comp--more'
+}
+
+function compArrow(comp) {
+    if (comp.noPercent) return '↑'
+    if (comp.pct === 0) return '±'
+    return comp.pct < 0 ? '↓' : '↑'
 }
 
 const items = computed(() => {
@@ -181,7 +198,8 @@ function fmtVal(val, unit) {
 
 function fmtDiff(diff, unit) {
     const abs = unit === 'kWh' ? Math.abs(diff).toFixed(0) : Math.abs(diff).toFixed(3)
-    return diff >= 0 ? `+${abs}` : `−${abs}`
+    if (diff === 0) return `±${abs}`
+    return diff > 0 ? `+${abs}` : `−${abs}`
 }
 
 function formatMonth(ym) {
@@ -294,6 +312,7 @@ function formatMonth(ym) {
 
 .ms__comp--less .ms__comp-pct { color: #34a853; }
 .ms__comp--more .ms__comp-pct { color: #e03c2c; }
+.ms__comp--neutral .ms__comp-pct { color: var(--color-text-maxcontrast); }
 
 .ms__comp-abs {
     font-weight: 500;
@@ -302,6 +321,7 @@ function formatMonth(ym) {
 
 .ms__comp--less .ms__comp-abs { color: #34a853; }
 .ms__comp--more .ms__comp-abs { color: #e03c2c; }
+.ms__comp--neutral .ms__comp-abs { color: var(--color-text-maxcontrast); }
 
 .ms__comp-ref {
     color: var(--color-text-maxcontrast);
