@@ -34,7 +34,11 @@ function calculateMonthlyConsumption(apartmentId, year, month) {
     monthName: getMonthName(monthStr),
     heat: 0,
     waterCold: 0,
-    waterHot: 0
+    waterHot: 0,
+    // Kennzeichnet, ob für den Typ tatsächlich Messwerte vorlagen (vs. echter Nullverbrauch)
+    hasHeat: false,
+    hasWaterCold: false,
+    hasWaterHot: false
   };
 
   ['heat', 'water_cold', 'water_hot'].forEach(meterType => {
@@ -44,15 +48,18 @@ function calculateMonthlyConsumption(apartmentId, year, month) {
       typeReadings.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
       const firstReading = typeReadings[0].value;
       const lastReading = typeReadings[typeReadings.length - 1].value;
-      
+
       const diff = lastReading - firstReading;
-      
+
       if (meterType === 'heat') {
         consumption.heat = diff;
+        consumption.hasHeat = true;
       } else if (meterType === 'water_cold') {
         consumption.waterCold = diff;
+        consumption.hasWaterCold = true;
       } else if (meterType === 'water_hot') {
         consumption.waterHot = diff;
+        consumption.hasWaterHot = true;
       }
     }
   });

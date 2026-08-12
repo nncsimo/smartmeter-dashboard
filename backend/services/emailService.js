@@ -113,9 +113,11 @@ function dinWaterHotRef(monthStr, floorAreaM2) {
   return annualKwh * daysInMonth(monthStr) / 365;
 }
 
-function pctChange(current, reference) {
-  if (!reference || reference === 0) return null;
-  return (current - reference) / reference * 100;
+function pctChange(current, reference, hasReferenceData = true) {
+  if (!hasReferenceData || reference == null) return null;
+  if (reference === 0 && current === 0) return { pct: 0, diff: 0, noPercent: false };
+  if (reference === 0 && current !== 0) return { pct: null, diff: current, noPercent: true };
+  return { pct: (current - reference) / reference * 100, diff: current - reference, noPercent: false };
 }
 
 function fmtPct(pct) {
@@ -134,8 +136,10 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
   const { currentMonth, previousMonth, previousYear } = report;
   const floorArea = apartment.floor_area_m2 ?? null;
 
-  const heatYoY     = previousYear ? pctChange(currentMonth.heat,     previousYear.heat)     : null;
-  const waterHotYoY = previousYear ? pctChange(currentMonth.waterHot, previousYear.waterHot) : null;
+  const heatYoY     = previousYear  ? pctChange(currentMonth.heat,     previousYear.heat,     previousYear.hasHeat)      : null;
+  const waterHotYoY = previousYear  ? pctChange(currentMonth.waterHot, previousYear.waterHot,  previousYear.hasWaterHot)  : null;
+  const heatMoM     = previousMonth ? pctChange(currentMonth.heat,     previousMonth.heat,     previousMonth.hasHeat)     : null;
+  const waterHotMoM = previousMonth ? pctChange(currentMonth.waterHot, previousMonth.waterHot, previousMonth.hasWaterHot) : null;
 
   const dinHeat     = dinHeatRef(currentMonth.monthStr, floorArea);
   const dinWaterHot = dinWaterHotRef(currentMonth.monthStr, floorArea);
@@ -154,12 +158,13 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
   const GRAY  = '#8fa3b8';
   const WHITE = '#ffffff';
 
-  function yoyBadge(pct, prevMonthStr) {
-    if (pct === null) return '';
-    const [y, m] = prevMonthStr.split('-').map(Number);
-    const label = new Date(y, m - 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
-    const color = pct <= 0 ? GREEN : '#ff6b6b';
-    return `<span style="color:${color};font-size:14px;font-weight:600;">&nbsp;= ${fmtPct(pct)} als im ${label}</span>`;
+  function pctBadge(comp, labelSuffix) {
+    if (!comp) return '';
+    if (comp.noPercent) {
+      return `<span style="color:#ff6b6b;font-size:14px;font-weight:600;">&nbsp;neu ggü. ${labelSuffix}</span>`;
+    }
+    const color = comp.pct <= 0 ? GREEN : '#ff6b6b';
+    return `<span style="color:${color};font-size:14px;font-weight:600;">&nbsp;= ${fmtPct(comp.pct)} als im ${labelSuffix}</span>`;
   }
 
   function sectionBlock(title, rows, avgText) {
@@ -201,11 +206,15 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
     {
       label: currentMonth.monthName,
       value: fmtHeat(currentMonth.heat),
-      badge: heatYoY !== null ? yoyBadge(heatYoY, previousYear.monthStr) : '',
+      badge: pctBadge(heatYoY, prevYearLabel),
     },
   ];
   if (previousMonth) {
-    heatRows.push({ label: previousMonth.monthName, value: fmtHeat(previousMonth.heat) });
+    heatRows.push({
+      label: previousMonth.monthName,
+      value: fmtHeat(previousMonth.heat),
+      badge: pctBadge(heatMoM, 'Vormonat'),
+    });
   }
   heatRows.push(previousYear
     ? { label: prevYearLabel, value: fmtHeat(previousYear.heat) }
@@ -219,7 +228,7 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
       label: currentMonth.monthName,
       value: fmtWater(currentMonth.waterHot),
       sub: `(${fmtWaterKwh(currentMonth.waterHot)})`,
-      badge: waterHotYoY !== null ? yoyBadge(waterHotYoY, previousYear.monthStr) : '',
+      badge: pctBadge(waterHotYoY, prevYearLabel),
     },
   ];
   if (previousMonth) {
@@ -227,6 +236,7 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
       label: previousMonth.monthName,
       value: fmtWater(previousMonth.waterHot),
       sub: `(${fmtWaterKwh(previousMonth.waterHot)})`,
+      badge: pctBadge(waterHotMoM, 'Vormonat'),
     });
   }
   waterRows.push(previousYear
@@ -339,7 +349,15 @@ function buildHtml(user, apartment, report, effectiveEmail, displayName) {
 
 function buildPlain(user, apartment, report, displayName) {
   const { currentMonth, previousMonth, previousYear } = report;
-  const heatYoY = previousYear ? pctChange(currentMonth.heat, previousYear.heat) : null;
+  const heatYoY     = previousYear  ? pctChange(currentMonth.heat,     previousYear.heat,     previousYear.hasHeat)      : null;
+  const heatMoM     = previousMonth ? pctChange(currentMonth.heat,     previousMonth.heat,     previousMonth.hasHeat)     : null;
+  const waterHotMoM = previousMonth ? pctChange(currentMonth.waterHot, previousMonth.waterHot, previousMonth.hasWaterHot) : null;
+
+  function pctSuffix(comp, labelSuffix) {
+    if (!comp) return '';
+    if (comp.noPercent) return `  (neu ggü. ${labelSuffix})`;
+    return `  (${fmtPct(comp.pct)} als im ${labelSuffix})`;
+  }
 
   const [curYear, curMon] = currentMonth.monthStr.split('-').map(Number);
   const prevYearLabel = new Date(curYear - 1, curMon - 1)
@@ -348,13 +366,11 @@ function buildPlain(user, apartment, report, displayName) {
 
   let text = `Verbrauchsinformation ${currentMonth.monthName} – ${apartment.name}\n\n`;
   text += `Guten Tag ${displayName || user.name || user.username},\n\n`;
-  text += `Heizung: ${fmtHeat(currentMonth.heat)}`;
-  if (heatYoY !== null) text += `  (${fmtPct(heatYoY)} als im Vorjahr)`;
-  text += '\n';
-  if (previousMonth) text += `  Vormonat: ${fmtHeat(previousMonth.heat)}\n`;
+  text += `Heizung: ${fmtHeat(currentMonth.heat)}${pctSuffix(heatYoY, 'Vorjahr')}\n`;
+  if (previousMonth) text += `  Vormonat: ${fmtHeat(previousMonth.heat)}${pctSuffix(heatMoM, 'Vormonat')}\n`;
   text += `  ${prevYearLabel}: ${previousYear ? fmtHeat(previousYear.heat) : NO_DATA}\n`;
   text += `\nWarmwasser: ${fmtWater(currentMonth.waterHot)}  (${fmtWaterKwh(currentMonth.waterHot)})\n`;
-  if (previousMonth) text += `  Vormonat: ${fmtWater(previousMonth.waterHot)}\n`;
+  if (previousMonth) text += `  Vormonat: ${fmtWater(previousMonth.waterHot)}${pctSuffix(waterHotMoM, 'Vormonat')}\n`;
   text += `  ${prevYearLabel}: ${previousYear ? `${fmtWater(previousYear.waterHot)}  (${fmtWaterKwh(previousYear.waterHot)})` : NO_DATA}\n`;
   text += `\nKaltwasser: ${fmtWater(currentMonth.waterCold)}\n`;
   if (previousMonth) text += `  Vormonat: ${fmtWater(previousMonth.waterCold)}\n`;
