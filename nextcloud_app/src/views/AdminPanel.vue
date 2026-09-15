@@ -23,16 +23,61 @@
                     <tr>
                         <th>Benutzername</th>
                         <th>Nextcloud-Nutzer</th>
+                        <th>E-Mail (Nextcloud)</th>
+                        <th>E-Mail (Smartmeter)</th>
                         <th>Rolle</th>
                         <th>Wohnung</th>
+                        <th>Monatsberichte</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr v-for="u in users" :key="u.id">
                         <td>{{ u.username }}</td>
-                        <td>{{ u.nextcloud_username ?? '—' }}</td>
+                        <td>
+                            <div v-if="editingUserId === u.id" class="sm-edit-row">
+                                <input
+                                    v-model="editingValue"
+                                    type="text"
+                                    class="sm-input sm-input--sm"
+                                    placeholder="Nextcloud-Benutzername"
+                                    :disabled="editSaving"
+                                    @keyup.enter="saveMapping(u)"
+                                    @keyup.esc="cancelEditMapping"
+                                />
+                                <button
+                                    class="sm-icon-btn"
+                                    title="Speichern"
+                                    :disabled="editSaving"
+                                    @click="saveMapping(u)"
+                                >
+                                    <CheckIcon :size="18" />
+                                </button>
+                                <button
+                                    class="sm-icon-btn"
+                                    title="Abbrechen"
+                                    :disabled="editSaving"
+                                    @click="cancelEditMapping"
+                                >
+                                    <CloseIcon :size="18" />
+                                </button>
+                            </div>
+                            <div v-else class="sm-edit-row">
+                                <span>{{ u.nextcloud_username ?? '—' }}</span>
+                                <button class="sm-icon-btn" title="Zuordnung bearbeiten" @click="startEditMapping(u)">
+                                    <PencilIcon :size="16" />
+                                </button>
+                            </div>
+                            <div v-if="editingUserId === u.id && editError" class="sm-edit-error">{{ editError }}</div>
+                        </td>
+                        <td>{{ ncEmail(u.nextcloud_username) }}</td>
+                        <td>{{ u.email ?? '—' }}</td>
                         <td><span class="sm-badge" :class="`sm-badge--${u.role}`">{{ u.role }}</span></td>
                         <td>{{ u.apartment_name ?? '—' }}</td>
+                        <td>
+                            <span class="sm-badge" :class="u.receive_consumption_reports ? 'sm-badge--yes' : 'sm-badge--no'">
+                                {{ u.receive_consumption_reports ? 'Ja' : 'Nein' }}
+                            </span>
+                        </td>
                     </tr>
                 </tbody>
             </table>
@@ -249,6 +294,11 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { NcLoadingIcon } from '@nextcloud/vue'
+import axios from '@nextcloud/axios'
+import { generateUrl } from '@nextcloud/router'
+import PencilIcon from 'vue-material-design-icons/Pencil.vue'
+import CheckIcon from 'vue-material-design-icons/Check.vue'
+import CloseIcon from 'vue-material-design-icons/Close.vue'
 import { useApi } from '../composables/useApi.js'
 
 const api = useApi()
@@ -272,9 +322,33 @@ const error      = ref(null)
 
 async function loadUsers() {
     loading.value = true; error.value = null
-    try { users.value = await api.get('/api/users') }
+    try {
+        users.value = await api.get('/api/users')
+        loadNcUserEmails()
+    }
     catch (e) { error.value = e.message }
     finally { loading.value = false }
+}
+
+// ── Nextcloud account emails (looked up via this NC instance) ──
+const ncUsers = ref({}) // uid -> { displayName, email }
+
+function ncEmail(uid) {
+    if (!uid) return '—'
+    return ncUsers.value[uid]?.email ?? '—'
+}
+
+async function loadNcUserEmails() {
+    const uids = [...new Set(users.value.map(u => u.nextcloud_username).filter(Boolean))]
+    if (!uids.length) return
+    try {
+        const res = await axios.get(generateUrl('/apps/smartmeter_dashboard/api/nc-users'), {
+            params: { uids },
+        })
+        ncUsers.value = res.data
+    } catch (e) {
+        console.error('Failed to load Nextcloud user emails', e)
+    }
 }
 
 async function loadMeters() {
@@ -287,6 +361,41 @@ async function loadMeters() {
 async function loadApartments() {
     try { apartments.value = await api.get('/api/apartments') }
     catch (e) { /* silent */ }
+}
+
+// ── Nextcloud user mapping edit ──────────────────────────────
+const editingUserId = ref(null)
+const editingValue   = ref('')
+const editSaving     = ref(false)
+const editError      = ref(null)
+
+function startEditMapping(u) {
+    editingUserId.value = u.id
+    editingValue.value = u.nextcloud_username ?? ''
+    editError.value = null
+}
+
+function cancelEditMapping() {
+    editingUserId.value = null
+    editingValue.value = ''
+    editError.value = null
+}
+
+async function saveMapping(u) {
+    editSaving.value = true
+    editError.value = null
+    const value = editingValue.value.trim()
+    try {
+        await api.put(`/api/users/${u.id}`, { nextcloud_username: value || null })
+        u.nextcloud_username = value || null
+        editingUserId.value = null
+        editingValue.value = ''
+        loadNcUserEmails()
+    } catch (e) {
+        editError.value = e.message
+    } finally {
+        editSaving.value = false
+    }
 }
 
 watch(activeTab, (tab) => {
@@ -540,6 +649,50 @@ function heatDiff(current, ref) {
 .sm-badge--admin  { background: #fde8d8; color: #c0390b; }
 .sm-badge--owner  { background: #d8eafd; color: #0b5ec0; }
 .sm-badge--tenant { background: #d8fde8; color: #0bc040; }
+.sm-badge--yes    { background: #d8fde8; color: #0b6b2e; }
+.sm-badge--no     { background: var(--color-background-dark); color: var(--color-text-maxcontrast); }
+
+.sm-edit-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.sm-input--sm {
+    min-width: 0;
+    width: 160px;
+    padding: 4px 8px;
+}
+
+.sm-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: var(--border-radius);
+    background: transparent;
+    color: var(--color-text-maxcontrast);
+    cursor: pointer;
+}
+
+.sm-icon-btn:hover:not(:disabled) {
+    background: var(--color-background-dark);
+    color: var(--color-main-text);
+}
+
+.sm-icon-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.sm-edit-error {
+    color: var(--color-error);
+    font-size: 0.8em;
+    margin-top: 4px;
+}
 
 /* ── Reports ───────────────────────────────────────────────── */
 .sm-reports__controls {
