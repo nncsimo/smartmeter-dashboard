@@ -17,6 +17,7 @@ Set these in `.env` before the first start:
 - `JWT_SECRET`, `DATA_API_KEY` and `NC_APP_SECRET`: a separate random value for each, at least 32 characters:
   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 - `NEXTCLOUD_URL`: the URL of your Nextcloud instance (also the allowed CORS origin); the backend does not start without it
+- `NC_GROUP_APARTMENTS`: maps Nextcloud groups to apartment IDs, e.g. `Wohnung1:1,Wohnung2:2`; without it only admins can log in
 - `BUILDING_NAME`: optional, shown as email sender and in PDFs
 
 The SQLite database `backend/smartmeter.db` is created on first start with three sample apartments. There are no default users: accounts are created on first login through Nextcloud.

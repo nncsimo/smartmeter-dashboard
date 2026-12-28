@@ -4,6 +4,7 @@ import hmac
 import json
 import subprocess
 import os
+import re
 import tempfile
 
 app = Flask(__name__)
@@ -21,6 +22,19 @@ def validate_api_key():
     """API-Key validieren"""
     api_key = request.headers.get('x-api-key')
     return bool(api_key) and hmac.compare_digest(api_key.encode(), API_KEY.encode())
+
+def valid_meter_id(meter_id):
+    """Zähler-ID prüfen: Sie wird Teil eines Dateipfads, der mit sudo bearbeitet wird"""
+    return isinstance(meter_id, str) and re.fullmatch(r'[0-9]{8}', meter_id) is not None
+
+def valid_wmbus_fields(name, key, driver):
+    """Zeilenumbrüche o. Ä. würden zusätzliche Einstellungen in die Zählerdatei schreiben"""
+    return (
+        all(isinstance(v, str) for v in (name, key, driver))
+        and name.strip() != '' and name.isprintable()
+        and re.fullmatch(r'NOKEY|[0-9A-Fa-f]{32}', key) is not None
+        and re.fullmatch(r'[A-Za-z0-9_]+', driver) is not None
+    )
 
 @app.route('/health', methods=['GET'])
 def health():
@@ -209,7 +223,14 @@ def add_wmbus():
         if not all(k in data for k in ['id', 'name', 'driver', 'apartment_id', 'type']):
             return jsonify({'error': 'Fehlende Pflichtfelder'}), 400
         
-        meter_id = data['id']
+        meter_id = str(data['id'])
+        key = data.get('key') or 'NOKEY'
+        if not valid_meter_id(meter_id):
+            return jsonify({'error': 'Ungültige Meter-ID (8 Ziffern erwartet)'}), 400
+        if not valid_wmbus_fields(data['name'], key, data['driver']):
+            return jsonify({'error': 'Ungültiger Name, Schlüssel oder Treiber'}), 400
+        apartment_id = int(data['apartment_id'])
+
         meter_file = f'{WMBUS_DIR}/{meter_id}'
         
         # Prüfe ob bereits existiert
@@ -219,8 +240,8 @@ def add_wmbus():
         
         # Meter-Konfiguration erstellen
         meter_config = f"""name={data['name']}
-id={data['id']}
-key={data.get('key', 'NOKEY')}
+id={meter_id}
+key={key}
 driver={data['driver']}"""
         
         # Schreibe in temporäre Datei
@@ -260,7 +281,7 @@ driver={data['driver']}"""
         
         config['wmbus_meters'].append({
             'meter_id': meter_id,
-            'apartment_id': int(data['apartment_id']),
+            'apartment_id': apartment_id,
             'type': data['type'],
             'name': data['name']
         })
@@ -285,6 +306,9 @@ def delete_wmbus(meter_id):
     if not validate_api_key():
         return jsonify({'error': 'Unauthorized'}), 401
     
+    if not valid_meter_id(meter_id):
+        return jsonify({'error': 'Ungültige Meter-ID (8 Ziffern erwartet)'}), 400
+
     try:
         meter_file = f'{WMBUS_DIR}/{meter_id}'
         

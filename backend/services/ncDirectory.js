@@ -3,14 +3,14 @@
 //   NC_GROUP_ADMIN       (Standard: admin)          → Rolle admin, sieht alles
 //   NC_GROUP_TENANT      (Standard: Mietende)       → Rolle tenant
 //   NC_GROUP_OWNER       (Standard: WEG-Angehörige) → Rolle owner
-//   NC_GROUP_APARTMENTS  (Standard: OG:2,EG:3)      → Gruppe → Wohnungs-ID
+//   NC_GROUP_APARTMENTS  (z. B. Wohnung1:1)         → Gruppe → Wohnungs-ID, kein Standardwert
 // Shared Secret mit der Nextcloud-App: NC_APP_SECRET = 'smartmeter_nc_app_secret' in config.php.
 const crypto = require('crypto');
 const fetch = require('node-fetch');
 
 function groupConfig() {
   const apartments = {};
-  for (const part of (process.env.NC_GROUP_APARTMENTS || 'OG:2,EG:3').split(',')) {
+  for (const part of (process.env.NC_GROUP_APARTMENTS || '').split(',')) {
     const [gid, id] = part.split(':').map((s) => (s || '').trim());
     if (gid && /^\d+$/.test(id)) apartments[gid] = parseInt(id, 10);
   }

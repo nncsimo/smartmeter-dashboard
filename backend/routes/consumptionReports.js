@@ -48,6 +48,7 @@ router.get('/reports/preview/:apartmentId/:year/:month',
 router.post('/reports/send/:apartmentId/:year/:month',
   authenticateToken,
   requireRole('admin', 'owner'),
+  checkApartmentAccess,
   async (req, res) => {
     try {
       const apartmentId = parseInt(req.params.apartmentId);

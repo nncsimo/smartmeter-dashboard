@@ -339,6 +339,10 @@ server = app.listen(...primaryListenArgs, (err) => {
   console.log('='.repeat(70));
   console.log('');
   
+  if (!process.env.NC_GROUP_APARTMENTS) {
+    console.warn('⚠️  NC_GROUP_APARTMENTS ist nicht gesetzt: Nur Admins können sich anmelden.');
+  }
+
   // Sicherheitshinweise in Production
   if (NODE_ENV === 'production') {
     startMonthlyReportJob();

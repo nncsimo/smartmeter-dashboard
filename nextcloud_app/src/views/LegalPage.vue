@@ -19,7 +19,7 @@
             <template v-if="activeTab === 'impressum'">
                 <h1 class="legal__heading">Impressum</h1>
                 <p class="legal__note">
-                    Angaben gemäß § 5 TMG.
+                    Angaben gemäß § 5 DDG.
                 </p>
                 <p v-if="!legalComplete" class="legal__note">
                     Die Angaben des Betreibers sind unvollständig. Bitte ergänzen Sie

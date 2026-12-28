@@ -573,9 +573,9 @@ router.get('/consumption/:apartmentId/chart', authenticateToken, checkApartmentA
 });
 /**
  * GET /api/readings
- * Alle Zählerstände abrufen (nur für Admin und Owner)
+ * Zählerstände aller Wohnungen abrufen (nur Admin)
  */
-router.get('/readings', authenticateToken, requireRole('admin', 'owner'), (req, res) => {
+router.get('/readings', authenticateToken, requireRole('admin'), (req, res) => {
   try {
     const limit = parseInt(req.query.limit) || 100;
     const startDate = req.query.start_date;
@@ -1287,9 +1287,9 @@ function getMeterTypeLabel(type) {
 
 /**
  * GET /api/statistics
- * System-Statistiken (nur Admin und Owner)
+ * System-Statistiken über alle Wohnungen (nur Admin)
  */
-router.get('/statistics', authenticateToken, requireRole('admin', 'owner'), (req, res) => {
+router.get('/statistics', authenticateToken, requireRole('admin'), (req, res) => {
   try {
     const systemStats = dbFunctions.getSystemStatistics.get();
     const apartmentStats = dbFunctions.getApartmentStatistics.all();

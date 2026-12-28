@@ -21,7 +21,7 @@
             <template v-else>
                 <p class="sm-hint">
                     Rollen und Wohnungen ergeben sich aus den Nextcloud-Gruppen
-                    (admin, WEG-Angehörige, Mietende, OG = Wohnung 2, EG = Wohnung 3) und werden bei jeder Anmeldung aktualisiert.
+                    (Zuordnung in der Konfiguration des Backends) und werden bei jeder Anmeldung aktualisiert.
                     Konten werden beim ersten Öffnen der App angelegt.
                 </p>
                 <table class="sm-table">

@@ -95,7 +95,7 @@ which can contain the GPS location: exiftool -all= -overwrite_original docs/phot
 | Role | Access |
 |---|---|
 | `admin` | All apartments, meter configuration, users, reports |
-| `owner` | Assigned apartments in the app; some API list endpoints cover the whole building |
+| `owner` | Assigned apartments; the API also lists the names and descriptions of the other apartments, but not their readings |
 | `tenant` | Assigned apartments, optional monthly email report |
 
 ## API overview
