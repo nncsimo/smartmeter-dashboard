@@ -1,24 +1,19 @@
 [Unit]
-Description=wmbusmeters service
-Documentation=https://github.com/weetmuts/wmbusmeters
+Description=wMBus Meter Reader
 After=network.target
 
 [Service]
 Type=simple
 User=root
 Group=root
-ExecStart=/usr/bin/wmbusmeters --useconfig=/etc/wmbusmeters.conf
+ExecStart=/usr/bin/wmbusmeters --useconfig=/
 Restart=always
 RestartSec=10
 StandardOutput=journal
 StandardError=journal
-
-# Erstelle Verzeichnisse falls sie nicht existieren
-ExecStartPre=/bin/mkdir -p /var/lib/wmbusmeters/meter_readings
-ExecStartPre=/bin/mkdir -p /var/log/wmbusmeters
-ExecStartPre=/bin/chown -R root:root /var/lib/wmbusmeters
-ExecStartPre=/bin/chown -R root:root /var/log/wmbusmeters
-ExecStartPre=/bin/chmod 755 /var/lib/wmbusmeters/meter_readings
+Environment="LANG=C.UTF-8"
+NoNewPrivileges=true
+PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target

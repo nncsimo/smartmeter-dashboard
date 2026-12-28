@@ -48,13 +48,42 @@ curl -X POST http://localhost:3000/data/readings/batch \
   -d '[{"serial_number":"TASMOTA_101","value":1234.5,"timestamp":"2025-01-01T12:00:00Z"}]'
 ```
 
+## Raspberry Pi setup
+
+The collector needs Python 3 with `requests`, plus `flask` for the optional configuration API, and [wmbusmeters](https://github.com/wmbusmeters/wmbusmeters) for the water meters.
+
+1. Create the directories, owned by the user that runs the collector (`admin` in the service files):
+
+   ```bash
+   sudo apt install python3-requests python3-flask jq inotify-tools
+   sudo install -d -o admin -g admin /opt/smartmeter /var/log/smartmeter /var/lib/smartmeter
+   sudo install -d /var/log/wmbusmeters/meter_readings /etc/wmbusmeters.d
+   ```
+
+2. Copy `config.example.json` to `/opt/smartmeter/config.json` and enter the API address, key and meters.
+3. Copy `wmbusmeters.conf` to `/etc/` and create one file per water meter in `/etc/wmbusmeters.d/`. `find_meter_ids.sh` lists the meters in range.
+
+   ```
+   name=Cold water apartment 2
+   id=10000003
+   key=NOKEY
+   driver=evo868
+   ```
+
+4. Copy the `*.service` files to `/etc/systemd/system/`. Set `CONFIG_API_KEY` in `smartmeter-config-api.service`, or leave that file out.
+5. Copy the scripts with `./deploy_pi.sh` from your computer, then enable the services on the Pi:
+
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now wmbusmeters smartmeter-collector smartmeter-config-api
+   ```
+
 ## Deployment
 
 | Target | Command |
 |---|---|
 | Backend, from your computer | `DEPLOY_SERVER=user@server.example.com ./deploy_backend.sh` |
 | Nextcloud app, from your computer | `cd nextcloud_app && NC_DEPLOY_SERVER=user@cloud.example.com ./deploy.sh` |
-| Backend, on the server | `bash scripts/update_server.sh` |
 | Collector, from your computer | `PI_DEPLOY_SERVER=admin@raspberrypi ./deploy_pi.sh` |
 
 Instead of typing the settings each time, put them in `.env.deploy` in the project root (ignored by git):

@@ -58,7 +58,7 @@ sudo journalctl -u smartmeter-collector -f
 ```
 
 **Zeigt:**
-- Wann der Collector läuft (alle 300 Minuten)
+- Wann der Collector läuft (Intervall: `interval_minutes` in `config.json`)
 - Welche Werte ausgelesen werden
 - Ob Werte neu/aktualisiert/unverändert sind
 - API-Upload-Status
@@ -112,7 +112,7 @@ Die Maddalena evo868 Wasserzähler senden ihre Telegramme **nicht** regelmäßig
 
 Das bedeutet:
 - ✅ wmbusmeters läuft **permanent** und empfängt jedes Telegram sofort
-- ✅ Collector liest alle **300 Minuten** (5h) die aktuellsten Werte
+- ✅ Collector liest im eingestellten Intervall die aktuellsten Werte
 - ⚠️ Zwischen Telegrammen können mehrere Stunden liegen
 
 ---
@@ -171,6 +171,6 @@ sudo journalctl -u smartmeter-collector -n 100
 
 - **wmbusmeters Config:** `/etc/wmbusmeters.conf` + `/etc/wmbusmeters.d/`
 - **Collector Config:** `/opt/smartmeter/config.json`
-- **Collector Interval:** 300 Minuten (5 Stunden)
+- **Collector Interval:** `interval_minutes` in `config.json`, danach `sudo systemctl restart smartmeter-collector`
 - **Meter-Dateien:** `/var/log/wmbusmeters/meter_readings/`
 - **Cache:** `/var/lib/smartmeter/water_cache.json`

@@ -78,8 +78,8 @@ which can contain the GPS location: exiftool -all= -overwrite_original docs/phot
 | `nextcloud_app/` | User interface as a native Nextcloud app (Vue 3, PHP) |
 | `smartmeter_collector.py` | Reads the meters on the Raspberry Pi |
 | `config_api.py` | Optional API to edit the meter configuration on the Pi remotely |
-| `wmbusmeters.conf`, `*.service`, `install.sh` | Raspberry Pi setup |
-| `nginx-config.conf`, `deploy_backend.sh`, `scripts/` | Server setup and deployment |
+| `wmbusmeters.conf`, `*.service`, `*.sh` for water meters | Raspberry Pi setup and monitoring |
+| `nginx-config.conf`, `deploy_backend.sh`, `deploy_pi.sh` | Server setup and deployment |
 
 ## Getting started
 

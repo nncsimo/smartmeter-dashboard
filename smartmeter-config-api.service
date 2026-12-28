@@ -1,0 +1,19 @@
+[Unit]
+Description=Smartmeter Configuration API
+After=network.target
+
+[Service]
+Type=exec
+User=admin
+WorkingDirectory=/opt/smartmeter
+# Replace with a random value of at least 32 characters (openssl rand -hex 32);
+# the service does not start with this placeholder.
+Environment="CONFIG_API_KEY=CHANGE_ME"
+ExecStart=/usr/bin/python3 -u /opt/smartmeter/config_api.py
+StandardOutput=journal
+StandardError=journal
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

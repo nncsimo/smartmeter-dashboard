@@ -83,5 +83,5 @@ src/
   stores/auth.js   Pinia store — JWT, user, auth exchange
   composables/     useApi — authenticated fetch wrapper
   views/           Dashboard, AdminPanel, UserSettings
-  components/      ReadingCard, ConsumptionChart
+  components/      MonthlyChart, MonthlySummary
 ```
