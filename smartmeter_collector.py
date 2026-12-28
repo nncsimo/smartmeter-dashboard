@@ -38,6 +38,7 @@ CONFIG = {
     'wmbus_timeout': 400,
     'wmbus_readings_dir': '/var/log/wmbusmeters/meter_readings',
     'interval_minutes': 720,
+    'retry_minutes': 5,
     'log_file': '/var/log/smartmeter/collector.log',
     'cache_file': '/var/lib/smartmeter/water_cache.json',
     'daily_log_file': '/var/lib/smartmeter/daily_log.jsonl'
@@ -380,19 +381,29 @@ def main():
             log.warning(f"  - {issue}")
         log.warning("  Script läuft weiter, aber einige Zähler haben möglicherweise Probleme")
     
+    retrying = False
     while True:
+        sent = False
         try:
             readings = collect_all()
-            append_daily_log(readings)
-            send_to_api(readings)
+            sent = send_to_api(readings)
+            # Bei wiederholten Fehlversuchen nicht jedes Mal ins Tageslog schreiben
+            if sent or not retrying:
+                append_daily_log(readings)
         except KeyboardInterrupt:
             log.info("\n👋 Beendet durch Benutzer")
             break
         except Exception as e:
             log.error(f"❌ Fehler: {e}", exc_info=True)
         
-        log.info(f"⏸  Warte {CONFIG['interval_minutes']} min...\n")
-        time.sleep(CONFIG['interval_minutes'] * 60)
+        # Nach einem Fehler (z.B. WLAN nach einem Neustart noch nicht bereit) bald
+        # erneut versuchen statt das ganze Intervall abzuwarten
+        retrying = not sent
+        wait = CONFIG['interval_minutes']
+        if retrying:
+            wait = min(wait, CONFIG['retry_minutes'])
+        log.info(f"⏸  Warte {wait} min...\n")
+        time.sleep(wait * 60)
 
 if __name__ == '__main__':
     sys.exit(main())

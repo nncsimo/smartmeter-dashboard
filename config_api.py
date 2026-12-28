@@ -66,7 +66,7 @@ def update_config():
             json.dump(config, f, indent=2)
         
         # Service neu starten
-        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter'])
+        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter-collector'])
         
         return jsonify({
             'success': True,
@@ -112,7 +112,7 @@ def add_tasmota():
         with open(CONFIG_PATH, 'w') as f:
             json.dump(config, f, indent=2)
         
-        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter'])
+        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter-collector'])
         
         return jsonify({
             'success': True,
@@ -143,7 +143,7 @@ def delete_tasmota(ip):
         with open(CONFIG_PATH, 'w') as f:
             json.dump(config, f, indent=2)
         
-        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter'])
+        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter-collector'])
         
         return jsonify({
             'success': True,
@@ -187,7 +187,7 @@ def update_tasmota(ip):
         with open(CONFIG_PATH, 'w') as f:
             json.dump(config, f, indent=2)
         
-        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter'])
+        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter-collector'])
         
         return jsonify({
             'success': True,
@@ -269,7 +269,7 @@ driver={data['driver']}"""
             json.dump(config, f, indent=2)
         
         # Services neu starten
-        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter'])
+        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter-collector'])
         
         return jsonify({
             'success': True,
@@ -307,7 +307,7 @@ def delete_wmbus(meter_id):
             json.dump(config, f, indent=2)
         
         # Services neu starten
-        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter'])
+        subprocess.run(['sudo', 'systemctl', 'restart', 'smartmeter-collector'])
         
         return jsonify({
             'success': True,
