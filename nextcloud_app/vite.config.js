@@ -14,6 +14,9 @@ export default defineConfig({
                 'smartmeter-main': 'src/main.js',
             },
             output: {
+                // Nextcloud loads this as a classic script. Without its own scope, minified
+                // top-level names can collide with globals such as jQuery's $ (blank page).
+                format: 'iife',
                 entryFileNames: 'js/[name].js',
                 chunkFileNames: 'js/chunks/[name]-[hash].js',
                 assetFileNames: (assetInfo) => {

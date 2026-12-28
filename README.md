@@ -113,9 +113,9 @@ bash nextcloud_app/deploy.sh
 bash scripts/update_pi.sh
 ```
 
-If the version in `nextcloud_app/appinfo/info.xml` was raised, also run `occ upgrade` on the Nextcloud server.
+For every Nextcloud app release, raise the version in `nextcloud_app/appinfo/info.xml` first, otherwise browsers may keep the old script in their cache. Run `occ app:disable smartmeter_dashboard` before deploying and `occ app:enable smartmeter_dashboard` afterwards, so Nextcloud does not ask for an upgrade in between.
 
-**7. Check** `GET /health`, log in once and look at the service log.
+**7. Check** `GET /health`, open the app in a browser and look at the service log.
 
 **8. Tag the release**
 

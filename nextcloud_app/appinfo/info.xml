@@ -5,7 +5,7 @@
     <name>Smartmeter</name>
     <summary>Smart meter dashboard for apartment buildings</summary>
     <description><![CDATA[Monitor heat, cold water and hot water consumption across all apartments. Provides role-based access for tenants, owners and administrators.]]></description>
-    <version>1.2.0</version>
+    <version>1.2.1</version>
     <licence>agpl</licence>
     <author>Nils Cosmus</author>
     <namespace>SmartmeterDashboard</namespace>
