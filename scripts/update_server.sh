@@ -24,9 +24,6 @@ if echo "$CHANGED" | grep -q "^backend/package"; then
     cd "$REPO_DIR/backend" && npm install
 fi
 
-# Frontend is pre-built locally and committed as frontend/dist/
-# No build step needed on the server.
-
 cd "$REPO_DIR"
 
 # Restart backend — detect pm2 vs systemd

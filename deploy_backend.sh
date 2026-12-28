@@ -1,11 +1,10 @@
 #!/bin/bash
 set -e
 
-# Real backend host is 203.0.113.10 (NOT the Nextcloud host 203.0.113.20).
-SERVER="root@203.0.113.10"
-REMOTE_PATH="/var/www/smartmeter/backend"
-SERVICE="smartmeter"
-SSH_KEY="$HOME/.ssh/id_ed25519"
+SERVER="${DEPLOY_SERVER:?Set DEPLOY_SERVER, e.g. user@server.example.com}"
+REMOTE_PATH="${DEPLOY_PATH:-/var/www/smartmeter/backend}"
+SERVICE="${DEPLOY_SERVICE:-smartmeter}"
+SSH_KEY="${DEPLOY_SSH_KEY:-$HOME/.ssh/id_ed25519}"
 
 # .env is managed on the server and must never be overwritten/deleted by deploy.
 # --chown forces files to land owned by the service user (www-data); without it,

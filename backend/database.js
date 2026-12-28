@@ -1,5 +1,4 @@
 const Database = require('better-sqlite3');
-const bcrypt = require('bcryptjs');
 const path = require('path');
 
 const db = new Database(path.join(__dirname, 'smartmeter.db'));
@@ -142,41 +141,11 @@ function initializeData() {
       insertApartment.run('Wohnung 1', 'Erdgeschoss');
       insertApartment.run('Wohnung 2', '1. Obergeschoss');
       insertApartment.run('Wohnung 3', '2. Obergeschoss');
-
-      const adminPassword = bcrypt.hashSync('admin123', 10);
-      const ownerPassword = bcrypt.hashSync('owner123', 10);
-      const tenant1Password = bcrypt.hashSync('tenant1', 10);
-      const tenant2Password = bcrypt.hashSync('tenant2', 10);
-      const tenant3Password = bcrypt.hashSync('tenant3', 10);
-
-      const insertUser = db.prepare(
-        'INSERT INTO users (username, password, role, apartment_id, name, email) VALUES (?, ?, ?, ?, ?, ?)'
-      );
-
-      insertUser.run('admin', adminPassword, 'admin', null, 'Administrator', 'admin@example.com');
-      insertUser.run('owner', ownerPassword, 'owner', null, 'Eigentümer', 'owner@example.com');
-      insertUser.run('mieter1', tenant1Password, 'tenant', 1, 'Mieter Wohnung 1', 'mieter1@example.com');
-      insertUser.run('mieter2', tenant2Password, 'tenant', 2, 'Mieter Wohnung 2', 'mieter2@example.com');
-      insertUser.run('mieter3', tenant3Password, 'tenant', 3, 'Mieter Wohnung 3', 'mieter3@example.com');
     });
 
     insertInitialData();
     
-    console.log('');
-    console.log('='.repeat(60));
-    console.log('Initialdaten wurden erfolgreich angelegt!');
-    console.log('='.repeat(60));
-    console.log('');
-    console.log('Standard-Zugangsdaten:');
-    console.log('  Admin:       admin    / admin123');
-    console.log('  Eigentümer:  owner    / owner123');
-    console.log('  Mieter 1:    mieter1  / tenant1');
-    console.log('  Mieter 2:    mieter2  / tenant2');
-    console.log('  Mieter 3:    mieter3  / tenant3');
-    console.log('');
-    console.log('WICHTIG: Ändern Sie diese Passwörter nach dem ersten Login!');
-    console.log('='.repeat(60));
-    console.log('');
+    console.log('Wohnungen angelegt. Benutzerkonten entstehen beim ersten Login über Nextcloud.');
   }
 }
 
@@ -963,4 +932,4 @@ module.exports = {
     getMessageById
   },
   dbUtils
-};
+};

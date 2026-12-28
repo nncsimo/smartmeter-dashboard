@@ -1,186 +1,75 @@
 # Smartmeter Dashboard
 
-Web application for monitoring smart meter data (heat, hot water, cold water) across multiple apartments in a residential building.
+Self-hosted sub-metering for a small apartment building. It collects heat, hot water and cold water readings from the meters, stores them centrally, and shows tenants, owners and administrators their consumption inside Nextcloud. Tenants can also receive a monthly report by email, as intended by § 6b of the German heating cost ordinance (HKVO).
+
+> This repository is a sanitised copy of a system in real use. Addresses, domains, IPs and meter serial numbers are placeholders, throughout the history as well.
 
 ## Architecture
 
 ```
-┌─────────────────────────┐     HTTP      ┌──────────────────────┐
-│  Raspberry Pi           │ ────────────► │  Backend (Node.js)   │
-│  smartmeter_collector.py│  POST /data/  │  Express + SQLite    │
-└─────────────────────────┘  readings/    └──────────┬───────────┘
-         │                    batch                   │
-   reads │                                      serves│ REST API
-         │                                            │
-  ┌──────▼──────────────┐               ┌────────────▼───────────┐
-  │  Tasmota heat meters│               │  Frontend (React/Vite) │
-  │  wMBus water meters │               │  Dashboard + Admin UI  │
-  └─────────────────────┘               └────────────────────────┘
+ Raspberry Pi                      Server                         Nextcloud
+┌──────────────────────┐   HTTPS  ┌─────────────────────┐  JWT   ┌──────────────────┐
+│ smartmeter_collector │ ───────► │ backend/            │ ◄───── │ nextcloud_app/   │
+│  Tasmota heat meters │  API key │ Express + SQLite    │  REST  │ Vue 3 + PHP      │
+│  wM-Bus water meters │          │ PDF + email reports │        │ users and groups │
+└──────────────────────┘          └─────────────────────┘        └──────────────────┘
 ```
 
-**Data flow:**
-1. The Python collector (`smartmeter_collector.py`) runs on a Raspberry Pi every 12 hours
-2. It reads heat meter values from Tasmota devices via HTTP and water meter values from wMBus telegram files
-3. Readings are sent to the backend API using an API key and serial number for meter identification
-4. The backend stores readings in SQLite and serves a REST API
-5. Users access data via the React frontend
+1. `wmbusmeters` receives the radio telegrams of the water meters. The heat meters are read over HTTP through Tasmota devices.
+2. The Python collector sends the readings in batches to the backend, identified by meter serial number. If a water meter has no new telegram, it falls back to the last cached value.
+3. The backend stores the readings in SQLite and calculates daily, monthly and yearly consumption.
+4. The Nextcloud app displays them. There is no separate login.
+
+## Technical highlights
+
+- **Single sign-on without a second user database.** The PHP part of the Nextcloud app signs a payload valid for 60 seconds with HMAC-SHA256. The backend verifies it in constant time and issues a JWT.
+- **Roles from Nextcloud groups.** Role and apartments are derived from group membership at every login, and tenants only see the apartments assigned to them.
+- **Unreliable radio data.** Water meters transmit irregularly, so the collector caches values and the reports distinguish zero consumption from missing readings.
+- **Comparable figures.** Consumption is shown against the previous month, the previous year and a degree-day based reference value.
 
 ## Components
 
-### Backend (`backend/`)
+| Path | Purpose |
+|---|---|
+| `backend/` | REST API, reports and email (Node.js, Express, SQLite) |
+| `nextcloud_app/` | User interface as a native Nextcloud app (Vue 3, PHP) |
+| `smartmeter_collector.py` | Reads the meters on the Raspberry Pi |
+| `config_api.py` | Optional API to edit the meter configuration on the Pi remotely |
+| `wmbusmeters.conf`, `*.service`, `install.sh` | Raspberry Pi setup |
+| `nginx-config.conf`, `deploy_backend.sh`, `scripts/` | Server setup and deployment |
 
-Node.js/Express server with SQLite database.
+## Getting started
 
-**Start:**
-```bash
-cd backend
-npm install
-cp .env.example .env   # fill in values
-node server.js
-```
+See [DEVELOPMENT.md](DEVELOPMENT.md) for local setup and deployment, [nextcloud_app/README.md](nextcloud_app/README.md) for the Nextcloud app and [README_monitoring.md](README_monitoring.md) (German) for operating the Raspberry Pi.
 
-**Required `.env` variables:**
-| Variable | Description |
-|----------|-------------|
-| `PORT` | Server port (default: 3000) |
-| `NODE_ENV` | `production` or `development` |
-| `JWT_SECRET` | Random string, min 32 chars |
-| `DATA_API_KEY` | API key for the data collector |
-| `FRONTEND_URL` | Full URL of the frontend (for CORS) |
-| `SMTP_*` | Email settings for consumption reports |
-| `NEXTCLOUD_URL` | Optional: Nextcloud instance for OAuth2 login |
-| `OAUTH_CLIENT_ID/SECRET/REDIRECT_URI` | Optional: OAuth2 credentials |
-
-**Database** (`backend/smartmeter.db`) is created automatically on first start. Initial data includes 3 apartments and 5 default users (passwords must be changed on first login).
-
-### Frontend (`frontend/`)
-
-React + Vite single-page application. The pre-built `dist/` folder is served by Nginx in production.
-
-**Development:**
-```bash
-cd frontend
-npm install
-npm run dev   # dev server at http://localhost:5173, proxies API to :3000
-```
-
-**Build:**
-```bash
-npm run build   # outputs to dist/
-```
-
-### Data Collector (`smartmeter_collector.py`)
-
-Python script that reads meters and pushes data to the backend.
-
-**Setup:**
-```bash
-pip install requests
-cp config.example.json /opt/smartmeter/config.json   # fill in values
-python smartmeter_collector.py --config /opt/smartmeter/config.json --verify
-```
-
-**Run modes:**
-```bash
-python smartmeter_collector.py --once               # single run
-python smartmeter_collector.py --test               # collect without sending
-python smartmeter_collector.py --verify             # check config only
-python smartmeter_collector.py                      # continuous (interval from config)
-```
-
-**`config.json` structure:**
-```json
-{
-  "api_url": "https://your-domain/data/readings/batch",
-  "api_key": "your-data-api-key",
-  "tasmota_devices": [
-    {
-      "name": "Heat Apartment 2",
-      "ip": "192.168.1.101",
-      "serial_number": "TASMOTA_101",
-      "apartment_id": 2,
-      "meter_type": "heat",
-      "unit": "kWh"
-    }
-  ],
-  "wmbus_meters": [
-    {
-      "meter_id": "10000003",
-      "serial_number": "10000003",
-      "apartment_id": 2,
-      "type": "water_cold",
-      "name": "Cold water Apartment 2"
-    }
-  ],
-  "wmbus_readings_dir": "/var/log/wmbusmeters/meter_readings",
-  "interval_minutes": 720
-}
-```
-
-Each meter in the config must have a matching `serial_number` in the backend's `meters` database table.
-
-## Deployment
-
-### Server (Nginx + Node.js)
-
-See `nginx-config.conf` for the reverse proxy configuration. The backend should be managed by a process manager (PM2 or systemd).
-
-```nginx
-# Nginx proxies /api, /auth, /data to localhost:3000
-# Static frontend files served from /var/www/smartmeter/dist
-```
-
-### Raspberry Pi
-
-Install the collector as a systemd service using `smartmeter-collector.service`.
-
-```bash
-sudo cp smartmeter-collector.service /etc/systemd/system/
-sudo systemctl enable smartmeter-collector
-sudo systemctl start smartmeter-collector
-```
-
-The wMBus daemon is configured via `wmbusmeters.conf` / `wmbusmeters.service`.
-
-### Deployment scripts
-
-- `scripts/update_server.sh` — push updated backend/frontend to the web server
-- `scripts/update_pi.sh` — push updated collector to the Raspberry Pi
-
-## User Roles
+## Roles
 
 | Role | Access |
-|------|--------|
-| `admin` | Full access: all apartments, user management, meter config |
-| `owner` | Read access to all apartments |
-| `tenant` | Read access to their own apartment(s) only |
+|---|---|
+| `admin` | All apartments, meter configuration, users, reports |
+| `owner` | Assigned apartments in the app; some API list endpoints cover the whole building |
+| `tenant` | Assigned apartments, optional monthly email report |
 
-## API
+## API overview
 
-Authentication uses JWT (Bearer token) for the main API and an API key (`X-API-Key` header) for data ingestion.
+| Endpoint | Purpose |
+|---|---|
+| `POST /auth/nc-app` | Exchange the signed Nextcloud payload for a JWT |
+| `GET /api/my-apartments` | Apartments the current user can access |
+| `GET /api/readings/:apartmentId/current` | Latest meter readings |
+| `GET /api/consumption/:apartmentId/monthly` | Monthly consumption |
+| `GET /api/export/pdf/:apartmentId/:year/:month` | Monthly report as PDF |
+| `POST /data/readings/batch` | Submit readings (`X-API-Key` header) |
+| `GET /health` | Health check |
 
-**Key endpoints:**
-- `POST /auth/login` — username/password login
-- `GET /api/apartments` — list apartments
-- `GET /api/readings/:apartmentId/current` — latest meter readings
-- `GET /api/consumption/:apartmentId` — daily consumption (last 30 days)
-- `GET /api/consumption/:apartmentId/chart` — chart data with period auto-selection
-- `GET /api/meters` — configured meters
-- `POST /data/readings/batch` — ingest readings (API key required)
-- `GET /health` — health check
+A meter must be registered in the admin panel with its `serial_number` before the backend accepts readings for it. `initial_value` accounts for meters that do not start at zero.
 
-## Meter Management
+With `NODE_ENV=production`, reports for the previous month are sent on the 1st of each month at 08:00 to tenants who have opted in.
 
-Meters are identified by `serial_number`. Before a meter can accept readings, it must be registered in the admin panel (`/api/meters` POST) with a unique `serial_number` matching what the collector sends.
+## Limitations
 
-The `initial_value` field compensates for meter reads that start from a non-zero value (e.g., when a meter is replaced mid-lease).
+The user interface, code comments and log messages are mostly in German. There is no automated test suite yet.
 
-## Monthly Reports
+## License
 
-When `NODE_ENV=production`, a cron job runs automatically at the end of each month to generate PDF consumption reports and email them to users who have opted in (`receive_consumption_reports = true`).
-
-Reports can also be manually triggered from the admin panel.
-
-## Monitoring
-
-See `README_monitoring.md` for operational monitoring commands and troubleshooting guidance.
+[AGPL-3.0](LICENSE)

@@ -1,26 +1,16 @@
 # smartmeter_dashboard — Nextcloud App
 
-Native Nextcloud app (NC 32+) for the Musterhaus smart meter dashboard.
-Runs alongside the standalone app at `smartmeter.example.com`.
+Native Nextcloud app (NC 32) for the smart meter dashboard: Vue 3 frontend with a small PHP part.
 
-## Architecture
+## Login flow
 
-```
-cloud.example.com/apps/smartmeter_dashboard   ← this Nextcloud app (PHP + Vue 3)
-         │
-         │  POST /auth/nc-app  (HMAC bridge, no user interaction)
-         ▼
-smartmeter.example.com  ← existing Node.js backend (unchanged DB/logic)
-```
-
-Auth flow:
-1. User opens the app inside Nextcloud — already logged in as NC user.
-2. PHP `PageController` generates a short-lived HMAC token (`username:timestamp` signed with shared secret).
-3. Vue app exchanges the token at `POST /auth/nc-app` for a smartmeter JWT.
-4. All subsequent API calls use that JWT.
+1. The user opens the app and is already logged in to Nextcloud.
+2. `PageController` builds a payload with user ID, name, email, groups and timestamp, and signs it with HMAC-SHA256.
+3. The Vue app exchanges it at `POST /auth/nc-app` for a JWT. The payload is valid for 60 seconds.
+4. All further API calls use the JWT.
 
 ## Setup
-I e
+
 ### 1. Generate a shared secret
 
 ```bash
@@ -44,23 +34,23 @@ Add to `/var/www/nextcloud/config/config.php`:
 'smartmeter_api_url'       => 'https://smartmeter.example.com',
 ```
 
-### 4. Install the app
-
-```bash
-# On the Nextcloud server:
-cp -r smartmeter_dashboard_nc /var/www/nextcloud/apps/smartmeter_dashboard
-cd /var/www/nextcloud
-sudo -u www-data php occ app:enable smartmeter_dashboard
-```
-
-### 5. Build the frontend
+### 4. Build the frontend
 
 ```bash
 npm install
 npm run build
 ```
 
-Commit the built `js/` and `css/` directories, or build on the server directly.
+Build before copying the app to the server: `js/` and `css/` are not in git.
+
+### 5. Install the app
+
+```bash
+# On the Nextcloud server:
+cp -r nextcloud_app /var/www/nextcloud/apps/smartmeter_dashboard
+cd /var/www/nextcloud
+sudo -u www-data php occ app:enable smartmeter_dashboard
+```
 
 ## Development
 
@@ -70,7 +60,7 @@ npm run dev   # watches src/ and rebuilds on change
 ```
 
 Point your browser at `https://cloud.example.com/apps/smartmeter_dashboard`.
-The backend API must be reachable from your browser (CORS already updated).
+The backend API must be reachable from your browser (`NEXTCLOUD_URL` in the backend sets the allowed origin).
 
 ## Project structure
 
@@ -87,8 +77,3 @@ src/
   views/           Dashboard, AdminPanel, UserSettings
   components/      ReadingCard, ConsumptionChart
 ```
-
-## What's new vs the standalone app
-
-This repo is where new features are developed first. Changes are ported back
-to the standalone app as needed. Current differences: none yet (initial scaffold).

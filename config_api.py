@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from flask import Flask, request, jsonify
+import hmac
 import json
 import subprocess
 import os
@@ -8,7 +9,9 @@ import tempfile
 app = Flask(__name__)
 
 # API Key aus Umgebungsvariable
-API_KEY = os.getenv('CONFIG_API_KEY', 'change-this-key')
+API_KEY = os.getenv('CONFIG_API_KEY', '')
+if len(API_KEY) < 32:
+    raise SystemExit('CONFIG_API_KEY must be set to a random value of at least 32 characters')
 
 # Pfade
 CONFIG_PATH = '/opt/smartmeter/config.json'
@@ -17,9 +20,7 @@ WMBUS_DIR = '/etc/wmbusmeters.d'
 def validate_api_key():
     """API-Key validieren"""
     api_key = request.headers.get('x-api-key')
-    if not api_key or api_key != API_KEY:
-        return False
-    return True
+    return bool(api_key) and hmac.compare_digest(api_key.encode(), API_KEY.encode())
 
 @app.route('/health', methods=['GET'])
 def health():
@@ -351,7 +352,6 @@ if __name__ == '__main__':
     print('=' * 60)
     print('Smartmeter Configuration API')
     print('=' * 60)
-    print(f'API Key: {"SET" if API_KEY and API_KEY != "change-this-key" else "NOT SET"}')
     print(f'Config Path: {CONFIG_PATH}')
     print(f'WMBus Dir: {WMBUS_DIR}')
     print('Listening on http://0.0.0.0:5000')

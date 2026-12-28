@@ -26,5 +26,11 @@
     "eslint": "^9.0.0",
     "eslint-plugin-vue": "^9.21.0",
     "vite": "^7.0.0"
+  },
+  "license": "AGPL-3.0-or-later",
+  "overrides": {
+    "webdav": {
+      "minimatch": "^11.0.8"
+    }
   }
 }

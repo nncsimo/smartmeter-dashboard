@@ -1,9 +1,8 @@
 const jwt = require('jsonwebtoken');
-const bcrypt = require('bcryptjs');
 const { dbFunctions } = require('./database');
 const tokenBlacklist = new Set();
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
 
 function blacklistToken(token) {
@@ -28,60 +27,6 @@ function generateToken(user) {
     issuer: 'smartmeter-api',
     audience: 'smartmeter-client'
   });
-}
-
-function login(username, password) {
-  try {
-    const user = dbFunctions.getUserByUsername.get(username);
-    
-    if (!user) {
-      console.log(`Login-Versuch fehlgeschlagen: Benutzer "${username}" nicht gefunden`);
-      return { 
-        success: false, 
-        message: 'Benutzername oder Passwort ungültig' 
-      };
-    }
-
-    const isPasswordValid = bcrypt.compareSync(password, user.password);
-    
-    if (!isPasswordValid) {
-      console.log(`Login-Versuch fehlgeschlagen: Falsches Passwort für Benutzer "${username}"`);
-      return { 
-        success: false, 
-        message: 'Benutzername oder Passwort ungültig' 
-      };
-    }
-
-    try {
-      dbFunctions.updateLastLogin.run(user.id);
-    } catch (error) {
-      console.error('Fehler beim Aktualisieren des letzten Logins:', error);
-    }
-
-    const token = generateToken(user);
-    
-    console.log(`Login erfolgreich: Benutzer "${username}" (${user.role})`);
-    
-    return {
-      success: true,
-      token,
-      user: {
-        id: user.id,
-        username: user.username,
-        role: user.role,
-        apartment_id: user.apartment_id,
-        name: user.name,
-        email: user.email,
-        must_change_password: user.must_change_password === 1
-      }
-    };
-  } catch (error) {
-    console.error('Fehler bei Login-Funktion:', error);
-    return {
-      success: false,
-      message: 'Ein Fehler ist aufgetreten'
-    };
-  }
 }
 
 function authenticateToken(req, res, next) {
@@ -194,14 +139,6 @@ function optionalAuth(req, res, next) {
   });
 }
 
-function hashPassword(password) {
-  return bcrypt.hashSync(password, 10);
-}
-
-function comparePassword(password, hash) {
-  return bcrypt.compareSync(password, hash);
-}
-
 function verifyToken(token) {
   try {
     return jwt.verify(token, JWT_SECRET);
@@ -218,44 +155,14 @@ function decodeToken(token) {
   }
 }
 
-function validatePassword(password) {
-  const minLength = 8;
-  const hasUpperCase = /[A-Z]/.test(password);
-  const hasLowerCase = /[a-z]/.test(password);
-  const hasNumbers = /\d/.test(password);
-  const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
-
-  if (password.length < minLength) {
-    return { valid: false, message: 'Passwort muss mindestens 8 Zeichen lang sein' };
-  }
-  if (!hasUpperCase) {
-    return { valid: false, message: 'Passwort muss mindestens einen Großbuchstaben enthalten' };
-  }
-  if (!hasLowerCase) {
-    return { valid: false, message: 'Passwort muss mindestens einen Kleinbuchstaben enthalten' };
-  }
-  if (!hasNumbers) {
-    return { valid: false, message: 'Passwort muss mindestens eine Zahl enthalten' };
-  }
-  if (!hasSpecialChar) {
-    return { valid: false, message: 'Passwort muss mindestens ein Sonderzeichen enthalten' };
-  }
-
-  return { valid: true };
-}
-
 module.exports = {
-  login,
   generateToken,
   authenticateToken,
   requireRole,
   checkApartmentAccess,
   optionalAuth,
-  hashPassword,
-  comparePassword,
   verifyToken,
   decodeToken,
-  validatePassword,
   blacklistToken,
   isTokenBlacklisted
 };

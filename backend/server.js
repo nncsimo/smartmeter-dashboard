@@ -2,7 +2,7 @@ require('dotenv').config();
 const Joi = require('joi');
 const envSchema = Joi.object({
   PORT: Joi.number().default(3000),
-  // Komma-getrennte Liste von Bind-Adressen, z. B. "127.0.0.1,100.64.0.1". Leer = alle Interfaces.
+  // Komma-getrennte Liste von Bind-Adressen, z. B. "127.0.0.1,10.0.0.5". Leer = alle Interfaces.
   HOST: Joi.string().allow('').default(''),
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
   JWT_SECRET: Joi.string().min(32).required(),
@@ -36,11 +36,8 @@ const { startMonthlyReportJob } = require('./jobs/monthlyReports');
 const messageRoutes = require('./routes/messages');
 const ncAuthRoutes = require('./routes/ncAuth');
 const { ncAuthLimiter, apiLimiter, dataLimiter } = require('./middleware/rateLimiter');
-// Allow both the standalone frontend and the Nextcloud server (native app)
-const allowedOrigins = [
-  process.env.FRONTEND_URL || 'https://smartmeter.example.com',
-  process.env.NEXTCLOUD_URL || 'https://cloud.example.com',
-].filter(Boolean);
+// Nextcloud is the only regular client; FRONTEND_URL can add one extra origin (e.g. for development)
+const allowedOrigins = [process.env.NEXTCLOUD_URL, process.env.FRONTEND_URL].filter(Boolean);
 
 const corsOptions = {
   origin: (origin, callback) => {
@@ -344,17 +341,6 @@ server = app.listen(...primaryListenArgs, (err) => {
   
   // Sicherheitshinweise in Production
   if (NODE_ENV === 'production') {
-    console.log('  ⚠️  SICHERHEITSHINWEISE:');
-    console.log('');
-    if (process.env.JWT_SECRET === 'your-secret-key-change-in-production') {
-      console.log('  ❌ JWT_SECRET noch nicht geändert! Bitte setzen Sie einen sicheren Wert.');
-    }
-    if (process.env.DATA_API_KEY === 'your-secure-api-key-here') {
-      console.log('  ❌ DATA_API_KEY noch nicht geändert! Bitte setzen Sie einen sicheren Wert.');
-    }
-    if (!process.env.FRONTEND_URL) {
-      console.log('  ⚠️  FRONTEND_URL nicht gesetzt. CORS erlaubt alle Origins.');
-    }
     startMonthlyReportJob();
     console.log('');
     console.log('='.repeat(70));
@@ -397,4 +383,4 @@ for (const host of HOSTS.slice(1)) {
   extraServers.push(extra);
 }
 
-module.exports = app;
+module.exports = app;
