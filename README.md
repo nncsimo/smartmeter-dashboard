@@ -4,6 +4,27 @@ Self-hosted sub-metering for a small apartment building. It collects heat, hot w
 
 > This repository is a sanitised copy of a system in real use. Addresses, domains, IPs and meter serial numbers are placeholders, throughout the history as well.
 
+## Screenshots
+
+<!--
+To add a screenshot: save it under docs/screenshots/ with the file name below and replace
+the matching "Screenshot to follow" text with the image line in the comment.
+Use demo data only: no real names, addresses, meter numbers or consumption values.
+
+![Dashboard with current readings](docs/screenshots/dashboard.png)
+![Monthly comparison](docs/screenshots/monthly-comparison.png)
+![Admin panel](docs/screenshots/admin-panel.png)
+![Monthly email report](docs/screenshots/email-report.png)
+-->
+
+| Dashboard | Monthly comparison |
+|---|---|
+| *Screenshot to follow* | *Screenshot to follow* |
+
+| Admin panel | Monthly email report |
+|---|---|
+| *Screenshot to follow* | *Screenshot to follow* |
+
 ## Architecture
 
 ```
@@ -41,6 +62,69 @@ Self-hosted sub-metering for a small apartment building. It collects heat, hot w
 ## Getting started
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for local setup and deployment, [nextcloud_app/README.md](nextcloud_app/README.md) for the Nextcloud app and [README_monitoring.md](README_monitoring.md) (German) for operating the Raspberry Pi.
+
+## From development to production
+
+`main` is always the version that runs in production. Changes are made on a branch and deployed from a computer to the server, never edited on the server itself. Settings and secrets stay outside the repository: `.env` for the backend, `config.php` for Nextcloud and `.env.deploy` for the deployment targets (see [DEVELOPMENT.md](DEVELOPMENT.md#deployment)).
+
+**1. Create a branch**
+
+```bash
+git switch main && git pull
+git switch -c my-change
+```
+
+**2. Develop and test** locally with demo data, as described in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+**3. Check for private data, commit and push**
+
+```bash
+git diff
+git add <files>
+git commit -m "Describe the change"
+git push -u origin my-change
+```
+
+**4. Merge into `main`** through a pull request on GitHub, then update the local copy:
+
+```bash
+git switch main && git pull
+```
+
+**5. Back up the database** on the server, in the backend directory:
+
+```bash
+node -e "require('better-sqlite3')('smartmeter.db',{readonly:true}).backup('/root/backups/smartmeter-'+Date.now()+'.db').then(()=>console.log('Backup ok'))"
+```
+
+**6. Preview and deploy** only the parts that changed:
+
+```bash
+# Backend
+DRY_RUN=1 ./deploy_backend.sh
+./deploy_backend.sh
+
+# Nextcloud app
+(cd nextcloud_app && npm ci)
+DRY_RUN=1 bash nextcloud_app/deploy.sh
+bash nextcloud_app/deploy.sh
+
+# Collector (on the Raspberry Pi)
+bash scripts/update_pi.sh
+```
+
+If the version in `nextcloud_app/appinfo/info.xml` was raised, also run `occ upgrade` on the Nextcloud server.
+
+**7. Check** `GET /health`, log in once and look at the service log.
+
+**8. Tag the release**
+
+```bash
+git tag v1.3.0
+git push origin v1.3.0
+```
+
+**Rolling back:** check out the previous tag (`git switch --detach v1.2.0`), deploy it again and return with `git switch main`. Restore the database only if the data itself was damaged.
 
 ## Roles
 
