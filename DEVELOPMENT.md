@@ -55,7 +55,7 @@ curl -X POST http://localhost:3000/data/readings/batch \
 | Backend, from your computer | `DEPLOY_SERVER=user@server.example.com ./deploy_backend.sh` |
 | Nextcloud app, from your computer | `cd nextcloud_app && NC_DEPLOY_SERVER=user@cloud.example.com ./deploy.sh` |
 | Backend, on the server | `bash scripts/update_server.sh` |
-| Collector, on the Raspberry Pi | `bash scripts/update_pi.sh` |
+| Collector, from your computer | `PI_DEPLOY_SERVER=admin@raspberrypi ./deploy_pi.sh` |
 
 Instead of typing the settings each time, put them in `.env.deploy` in the project root (ignored by git):
 
@@ -65,9 +65,11 @@ DEPLOY_PATH=/opt/smartmeter/backend
 DEPLOY_OWNER=smartmeter
 NC_DEPLOY_SERVER=user@cloud.example.com
 NC_DEPLOY_PATH=/var/www/nextcloud/apps/smartmeter_dashboard
+PI_DEPLOY_SERVER=admin@raspberrypi
+PI_DEPLOY_SSH="tailscale ssh"   # optional, default: ssh
 ```
 
-Both deploy scripts use `rsync --delete`. Run them with `DRY_RUN=1` first to see what would change.
+The backend and Nextcloud scripts use `rsync --delete`. `deploy_pi.sh` only replaces the collector scripts and leaves `config.json`, `wmbusmeters.conf` and the systemd units on the Pi untouched. Run each script with `DRY_RUN=1` first to see what would change.
 
 `config_api.py` needs `CONFIG_API_KEY` (at least 32 characters) and does not start without it. It listens on port 5000 on all interfaces without TLS, so only expose it on a trusted network or VPN.
 

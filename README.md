@@ -109,8 +109,9 @@ DRY_RUN=1 ./deploy_backend.sh
 DRY_RUN=1 bash nextcloud_app/deploy.sh
 bash nextcloud_app/deploy.sh
 
-# Collector (on the Raspberry Pi)
-bash scripts/update_pi.sh
+# Collector on the Raspberry Pi
+DRY_RUN=1 ./deploy_pi.sh
+./deploy_pi.sh
 ```
 
 For every Nextcloud app release, raise the version in `nextcloud_app/appinfo/info.xml` first, otherwise browsers may keep the old script in their cache. Run `occ app:disable smartmeter_dashboard` before deploying and `occ app:enable smartmeter_dashboard` afterwards, so Nextcloud does not ask for an upgrade in between.
