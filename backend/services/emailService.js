@@ -1,6 +1,6 @@
 const nodemailer = require('nodemailer');
-const fetch = require('node-fetch');
 const { dbFunctions } = require('../database');
+const { isPlaceholderEmail } = require('./ncDirectory');
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
@@ -28,59 +28,12 @@ function isUserAllowedToReceiveReports(user) {
   return user.nextcloud_username && allowed.has(user.nextcloud_username);
 }
 
-// ── Nextcloud E-Mail-Lookup ──────────────────────────────────────────────────
-
-function isPlaceholderEmail(email) {
-  if (!email || email.trim() === '') return true;
-  return email.endsWith('@example.com');
-}
-
-async function getNextcloudUser(ncUsername) {
-  const ncUrl   = process.env.NEXTCLOUD_URL;
-  const ncUser  = process.env.NEXTCLOUD_ADMIN_USER;
-  const ncPass  = process.env.NEXTCLOUD_ADMIN_PASS;
-  if (!ncUrl || !ncUser || !ncPass || !ncUsername) return null;
-
-  try {
-    const url = `${ncUrl}/ocs/v1.php/cloud/users/${encodeURIComponent(ncUsername)}?format=json`;
-    const res = await fetch(url, {
-      headers: {
-        'Authorization': 'Basic ' + Buffer.from(`${ncUser}:${ncPass}`).toString('base64'),
-        'OCS-APIRequest': 'true',
-      },
-      timeout: 5000,
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data?.ocs?.data || null;
-  } catch (err) {
-    console.error(`NC-Lookup für ${ncUsername} fehlgeschlagen:`, err.message);
-    return null;
-  }
-}
-
-async function getNextcloudEmail(ncUsername) {
-  return (await getNextcloudUser(ncUsername))?.email || null;
-}
-
-async function getNextcloudDisplayName(ncUsername) {
-  const dn = (await getNextcloudUser(ncUsername))?.displayname;
-  return (dn && dn.trim()) ? dn.trim() : null;
-}
+// ── Empfängeradresse ─────────────────────────────────────────────────────────
+// Name und E-Mail stammen aus Nextcloud: beim Versand über getReportRecipients
+// (services/ncDirectory.js), sonst aus dem bei der letzten Anmeldung gespeicherten Stand.
 
 async function getEffectiveEmail(user) {
-  // Die in Nextcloud hinterlegte E-Mail-Adresse ist maßgeblich.
-  if (user.nextcloud_username) {
-    const ncEmail = await getNextcloudEmail(user.nextcloud_username);
-    if (ncEmail) {
-      console.log(`NC-E-Mail für ${user.username}: ${ncEmail}`);
-      return ncEmail;
-    }
-    console.warn(`Keine NC-E-Mail für ${user.username} (${user.nextcloud_username}) – fällt auf DB-Adresse zurück`);
-  }
-  // Fallback: lokale DB-Adresse, sofern kein Platzhalter.
-  if (!isPlaceholderEmail(user.email)) return user.email;
-  return null;
+  return isPlaceholderEmail(user.email) ? null : user.email.trim();
 }
 
 // ── Hilfsfunktionen ──────────────────────────────────────────────────────────
@@ -384,9 +337,7 @@ function buildPlain(user, apartment, report, displayName) {
 async function sendConsumptionReport(user, apartment, report) {
   const effectiveEmail = await getEffectiveEmail(user);
   // Anrede mit dem in Nextcloud hinterlegten Anzeigenamen, Fallback auf DB-Namen.
-  const displayName = (user.nextcloud_username
-    ? await getNextcloudDisplayName(user.nextcloud_username)
-    : null) || user.name || user.username;
+  const displayName = user.name || user.username;
 
   const htmlContent  = buildHtml(user, apartment, report, effectiveEmail, displayName);
   const plainContent = buildPlain(user, apartment, report, displayName);

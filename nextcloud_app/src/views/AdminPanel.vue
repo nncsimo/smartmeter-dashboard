@@ -18,69 +18,41 @@
         <section v-if="activeTab === 'users'">
             <div v-if="loading" class="sm-loading"><NcLoadingIcon :size="32" /></div>
             <div v-else-if="error" class="sm-error">{{ error }}</div>
-            <table v-else class="sm-table">
-                <thead>
-                    <tr>
-                        <th>Benutzername</th>
-                        <th>Nextcloud-Nutzer</th>
-                        <th>E-Mail (Nextcloud)</th>
-                        <th>E-Mail (Smartmeter)</th>
-                        <th>Rolle</th>
-                        <th>Wohnung</th>
-                        <th>Monatsberichte</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="u in users" :key="u.id">
-                        <td>{{ u.username }}</td>
-                        <td>
-                            <div v-if="editingUserId === u.id" class="sm-edit-row">
-                                <input
-                                    v-model="editingValue"
-                                    type="text"
-                                    class="sm-input sm-input--sm"
-                                    placeholder="Nextcloud-Benutzername"
-                                    :disabled="editSaving"
-                                    @keyup.enter="saveMapping(u)"
-                                    @keyup.esc="cancelEditMapping"
-                                />
-                                <button
-                                    class="sm-icon-btn"
-                                    title="Speichern"
-                                    :disabled="editSaving"
-                                    @click="saveMapping(u)"
-                                >
-                                    <CheckIcon :size="18" />
-                                </button>
-                                <button
-                                    class="sm-icon-btn"
-                                    title="Abbrechen"
-                                    :disabled="editSaving"
-                                    @click="cancelEditMapping"
-                                >
-                                    <CloseIcon :size="18" />
-                                </button>
-                            </div>
-                            <div v-else class="sm-edit-row">
-                                <span>{{ u.nextcloud_username ?? '—' }}</span>
-                                <button class="sm-icon-btn" title="Zuordnung bearbeiten" @click="startEditMapping(u)">
-                                    <PencilIcon :size="16" />
-                                </button>
-                            </div>
-                            <div v-if="editingUserId === u.id && editError" class="sm-edit-error">{{ editError }}</div>
-                        </td>
-                        <td>{{ ncEmail(u.nextcloud_username) }}</td>
-                        <td>{{ u.email ?? '—' }}</td>
-                        <td><span class="sm-badge" :class="`sm-badge--${u.role}`">{{ u.role }}</span></td>
-                        <td>{{ u.apartment_name ?? '—' }}</td>
-                        <td>
-                            <span class="sm-badge" :class="u.receive_consumption_reports ? 'sm-badge--yes' : 'sm-badge--no'">
-                                {{ u.receive_consumption_reports ? 'Ja' : 'Nein' }}
-                            </span>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+            <template v-else>
+                <p class="sm-hint">
+                    Rollen und Wohnungen ergeben sich aus den Nextcloud-Gruppen
+                    (admin, WEG-Angehörige, Mietende, OG = Wohnung 2, EG = Wohnung 3) und werden bei jeder Anmeldung aktualisiert.
+                    Konten werden beim ersten Öffnen der App angelegt.
+                </p>
+                <table class="sm-table">
+                    <thead>
+                        <tr>
+                            <th>Nextcloud-Nutzer</th>
+                            <th>Name</th>
+                            <th>E-Mail</th>
+                            <th>Rolle</th>
+                            <th>Wohnungen</th>
+                            <th>Monatsberichte</th>
+                            <th>Zuletzt angemeldet</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="u in users" :key="u.id">
+                            <td>{{ u.nextcloud_username ?? u.username }}</td>
+                            <td>{{ u.name ?? '—' }}</td>
+                            <td>{{ displayEmail(u.email) }}</td>
+                            <td><span class="sm-badge" :class="`sm-badge--${u.role}`">{{ u.role }}</span></td>
+                            <td>{{ u.role === 'admin' ? 'alle' : (u.apartment_name ?? '—') }}</td>
+                            <td>
+                                <span class="sm-badge" :class="u.receive_consumption_reports ? 'sm-badge--yes' : 'sm-badge--no'">
+                                    {{ u.receive_consumption_reports ? 'Ja' : 'Nein' }}
+                                </span>
+                            </td>
+                            <td>{{ u.last_login ? new Date(u.last_login.replace(' ', 'T') + 'Z').toLocaleString('de-DE') : '—' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </template>
         </section>
 
         <!-- Meters tab -->
@@ -294,11 +266,6 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { NcLoadingIcon } from '@nextcloud/vue'
-import axios from '@nextcloud/axios'
-import { generateUrl } from '@nextcloud/router'
-import PencilIcon from 'vue-material-design-icons/Pencil.vue'
-import CheckIcon from 'vue-material-design-icons/Check.vue'
-import CloseIcon from 'vue-material-design-icons/Close.vue'
 import { useApi } from '../composables/useApi.js'
 
 const api = useApi()
@@ -324,31 +291,13 @@ async function loadUsers() {
     loading.value = true; error.value = null
     try {
         users.value = await api.get('/api/users')
-        loadNcUserEmails()
     }
     catch (e) { error.value = e.message }
     finally { loading.value = false }
 }
 
-// ── Nextcloud account emails (looked up via this NC instance) ──
-const ncUsers = ref({}) // uid -> { displayName, email }
-
-function ncEmail(uid) {
-    if (!uid) return '—'
-    return ncUsers.value[uid]?.email ?? '—'
-}
-
-async function loadNcUserEmails() {
-    const uids = [...new Set(users.value.map(u => u.nextcloud_username).filter(Boolean))]
-    if (!uids.length) return
-    try {
-        const res = await axios.get(generateUrl('/apps/smartmeter_dashboard/api/nc-users'), {
-            params: { uids },
-        })
-        ncUsers.value = res.data
-    } catch (e) {
-        console.error('Failed to load Nextcloud user emails', e)
-    }
+function displayEmail(email) {
+    return email && !email.endsWith('@example.com') ? email : '—'
 }
 
 async function loadMeters() {
@@ -361,41 +310,6 @@ async function loadMeters() {
 async function loadApartments() {
     try { apartments.value = await api.get('/api/apartments') }
     catch (e) { /* silent */ }
-}
-
-// ── Nextcloud user mapping edit ──────────────────────────────
-const editingUserId = ref(null)
-const editingValue   = ref('')
-const editSaving     = ref(false)
-const editError      = ref(null)
-
-function startEditMapping(u) {
-    editingUserId.value = u.id
-    editingValue.value = u.nextcloud_username ?? ''
-    editError.value = null
-}
-
-function cancelEditMapping() {
-    editingUserId.value = null
-    editingValue.value = ''
-    editError.value = null
-}
-
-async function saveMapping(u) {
-    editSaving.value = true
-    editError.value = null
-    const value = editingValue.value.trim()
-    try {
-        await api.put(`/api/users/${u.id}`, { nextcloud_username: value || null })
-        u.nextcloud_username = value || null
-        editingUserId.value = null
-        editingValue.value = ''
-        loadNcUserEmails()
-    } catch (e) {
-        editError.value = e.message
-    } finally {
-        editSaving.value = false
-    }
 }
 
 watch(activeTab, (tab) => {
@@ -591,6 +505,12 @@ function heatDiff(current, ref) {
     margin-bottom: 20px;
     font-size: 1.4em;
     font-weight: 600;
+}
+
+.sm-hint {
+    color: var(--color-text-maxcontrast);
+    margin: 0 0 12px;
+    max-width: 900px;
 }
 
 .sm-admin__tabs {

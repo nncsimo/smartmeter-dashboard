@@ -8,57 +8,66 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IConfig;
+use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IUserSession;
 
 class PageController extends Controller {
     private IUserSession $userSession;
     private IConfig $config;
+    private IGroupManager $groupManager;
 
     public function __construct(
         string $appName,
         IRequest $request,
         IUserSession $userSession,
-        IConfig $config
+        IConfig $config,
+        IGroupManager $groupManager
     ) {
         parent::__construct($appName, $request);
         $this->userSession = $userSession;
         $this->config = $config;
+        $this->groupManager = $groupManager;
     }
 
     /**
-     * Render the main app page. Generates a short-lived HMAC token so the
-     * Vue frontend can exchange it for a JWT at the smartmeter backend without
-     * any user interaction.
+     * Render the main app page with a short-lived signed login payload.
+     * The Vue frontend exchanges it for a JWT at the smartmeter backend
+     * (POST /auth/nc-app). The backend derives role and apartments from the
+     * Nextcloud groups in the payload, so Nextcloud is the only user directory.
      *
      * @NoAdminRequired
      * @NoCSRFRequired
      */
     public function index(): TemplateResponse {
         $user = $this->userSession->getUser();
-        $username = $user ? $user->getUID() : '';
 
-        // Shared secret configured in config/config.php:
-        //   'smartmeter_nc_app_secret' => '<same value as NC_APP_SECRET in backend .env>'
-        $sharedSecret = $this->config->getSystemValue('smartmeter_nc_app_secret', '');
+        // Shared secret: 'smartmeter_nc_app_secret' in config.php = NC_APP_SECRET in backend .env
+        $sharedSecret = (string)$this->config->getSystemValue('smartmeter_nc_app_secret', '');
+        // Backend URL: 'smartmeter_api_url' in config.php
+        $apiUrl = (string)$this->config->getSystemValue('smartmeter_api_url', 'https://cloud.example.com/smartmeter-api');
 
-        // Smartmeter backend URL configured in config/config.php:
-        //   'smartmeter_api_url' => 'https://smartmeter.example.com'
-        $apiUrl = $this->config->getSystemValue('smartmeter_api_url', 'https://smartmeter.example.com');
-
-        $timestamp = time();
-        // HMAC over "username:timestamp" — the backend validates this with the same secret
-        $token = hash_hmac('sha256', $username . ':' . $timestamp, $sharedSecret);
+        $payload = '';
+        $token = '';
+        if ($user !== null) {
+            $json = json_encode([
+                'uid'    => $user->getUID(),
+                'name'   => $user->getDisplayName(),
+                'email'  => (string)($user->getEMailAddress() ?? ''),
+                'groups' => array_values($this->groupManager->getUserGroupIds($user)),
+                'ts'     => time(),
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $payload = rtrim(strtr(base64_encode((string)$json), '+/', '-_'), '=');
+            $token = hash_hmac('sha256', $payload, $sharedSecret);
+        }
 
         $response = new TemplateResponse('smartmeter_dashboard', 'index', [
-            'nc_username'      => $username,
-            'nc_auth_token'    => $token,
-            'nc_auth_timestamp'=> $timestamp,
-            'api_url'          => $apiUrl,
+            'nc_auth_payload' => $payload,
+            'nc_auth_token'   => $token,
+            'api_url'         => $apiUrl,
         ]);
 
-        // Nextcloud's default CSP only allows connect-src 'self'.
-        // Whitelist the smartmeter backend so the Vue app can fetch from it.
+        // Allow the Vue app to reach the backend (same origin in production; kept for other setups)
         $policy = new ContentSecurityPolicy();
         $policy->addAllowedConnectDomain($apiUrl);
         $response->setContentSecurityPolicy($policy);

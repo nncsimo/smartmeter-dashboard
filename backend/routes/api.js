@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { db, dbFunctions, dbUtils } = require('../database');
-const { authenticateToken, requireRole, checkApartmentAccess, hashPassword } = require('../auth');
+const { authenticateToken, requireRole, checkApartmentAccess } = require('../auth');
 const { generateConsumptionPDF } = require('../services/pdfService');
 const { loginValidator, emailValidator, meterReadingValidator } = require('../middleware/validators');
 const { calculateYearlyForecast } = require('../services/heatingDegreeService');
@@ -129,7 +129,7 @@ router.get('/apartments/:id/statistics', authenticateToken, checkApartmentAccess
   }
 });
 // ============================================================================
-// USER-APARTMENT MANAGEMENT (NEU)
+// USER-APARTMENTS (nur lesend)
 // ============================================================================
 
 router.get('/users/:userId/apartments', authenticateToken, requireRole('admin'), (req, res) => {
@@ -143,69 +143,8 @@ router.get('/users/:userId/apartments', authenticateToken, requireRole('admin'),
   }
 });
 
-router.post('/users/:userId/apartments', authenticateToken, requireRole('admin'), (req, res) => {
-  try {
-    const userId = parseInt(req.params.userId);
-    const { apartment_id } = req.body;
-    
-    if (!apartment_id) {
-      return res.status(400).json({ error: 'apartment_id erforderlich' });
-    }
-    
-    dbFunctions.addUserApartment.run(userId, apartment_id);
-    res.json({ 
-      success: true, 
-      message: 'Wohnung erfolgreich zugeordnet' 
-    });
-  } catch (error) {
-    console.error('Fehler beim Zuordnen der Wohnung:', error);
-    res.status(500).json({ error: 'Serverfehler' });
-  }
-});
-
-router.delete('/users/:userId/apartments/:apartmentId', authenticateToken, requireRole('admin'), (req, res) => {
-  try {
-    const userId = parseInt(req.params.userId);
-    const apartmentId = parseInt(req.params.apartmentId);
-    
-    dbFunctions.removeUserApartment.run(userId, apartmentId);
-    res.json({ 
-      success: true, 
-      message: 'Wohnung erfolgreich entfernt' 
-    });
-  } catch (error) {
-    console.error('Fehler beim Entfernen der Wohnung:', error);
-    res.status(500).json({ error: 'Serverfehler' });
-  }
-});
-
-router.put('/users/:userId/apartments', authenticateToken, requireRole('admin'), (req, res) => {
-  try {
-    const userId = parseInt(req.params.userId);
-    const { apartment_ids } = req.body;
-    
-    if (!Array.isArray(apartment_ids)) {
-      return res.status(400).json({ error: 'apartment_ids muss ein Array sein' });
-    }
-    
-    // Lösche alle bestehenden Zuordnungen
-    dbFunctions.clearUserApartments.run(userId);
-    
-    // Füge neue Zuordnungen hinzu
-    for (const apartmentId of apartment_ids) {
-      dbFunctions.addUserApartment.run(userId, apartmentId);
-    }
-    
-    res.json({ 
-      success: true, 
-      message: 'Wohnungen erfolgreich aktualisiert',
-      count: apartment_ids.length
-    });
-  } catch (error) {
-    console.error('Fehler beim Aktualisieren der Wohnungen:', error);
-    res.status(500).json({ error: 'Serverfehler', message: error.message });
-  }
-});
+// Zuordnungen werden bei jeder Anmeldung aus den Nextcloud-Gruppen gesetzt
+// (routes/ncAuth.js) und lassen sich hier nicht mehr ändern.
 
 
 // ============================================================================
@@ -1128,7 +1067,10 @@ router.get('/meters/connection-test', authenticateToken, requireRole('admin'), a
  */
 router.get('/users', authenticateToken, requireRole('admin'), (req, res) => {
   try {
-    const users = dbFunctions.getAllUsers.all();
+    const users = dbFunctions.getAllUsers.all().map((u) => {
+      const apartments = dbFunctions.getUserApartments.all(u.id).map((a) => ({ id: a.id, name: a.name }));
+      return { ...u, apartments, apartment_name: apartments.map((a) => a.name).join(', ') || null };
+    });
     res.json(users);
   } catch (error) {
     console.error('Fehler beim Abrufen der Benutzer:', error);
@@ -1182,152 +1124,39 @@ router.get('/me', authenticateToken, (req, res) => {
 });
 
 /**
- * POST /api/users
- * Neuen Benutzer erstellen (nur Admin)
- */
-router.post('/users', authenticateToken, requireRole('admin'), (req, res) => {
-  try {
-    const { username, password, role, apartment_id, name, email } = req.body;
-    
-    // Validierung
-    if (!username || !password || !role || !name) {
-      return res.status(400).json({ 
-        error: 'Fehlende Pflichtfelder: username, password, role, name' 
-      });
-    }
-    
-    // Rolle validieren
-    const validRoles = ['admin', 'owner', 'tenant'];
-    if (!validRoles.includes(role)) {
-      return res.status(400).json({ 
-        error: 'Ungültige Rolle. Erlaubt sind: admin, owner, tenant' 
-      });
-    }
-    
-    // Passwort hashen
-    const hashedPassword = hashPassword(password);
-    
-    // Benutzer erstellen
-    const result = dbFunctions.createUser.run(
-      username,
-      hashedPassword,
-      role,
-      apartment_id || null,
-      name,
-      email || null
-    );
-    
-    const newUser = dbFunctions.getUserById.get(result.lastInsertRowid);
-    
-    res.status(201).json(newUser);
-  } catch (error) {
-    if (error.message.includes('UNIQUE constraint failed')) {
-      return res.status(409).json({ error: 'Benutzername existiert bereits' });
-    }
-    console.error('Fehler beim Erstellen des Benutzers:', error);
-    res.status(500).json({ error: 'Serverfehler' });
-  }
-});
-
-/**
  * PUT /api/users/:id
  * Benutzer aktualisieren (Admin oder eigener Account)
  */
 router.put('/users/:id', authenticateToken, (req, res) => {
+  // Name, E-Mail, Rolle und Wohnungen kommen aus Nextcloud.
+  // Änderbar ist nur der Empfang der Verbrauchsberichte (nur für Mieter).
   try {
     const userId = parseInt(req.params.id);
-    const { name, email, role, apartment_id, receive_consumption_reports } = req.body;
-    
-    // Nur Admin oder der Benutzer selbst darf aktualisieren
+    const { receive_consumption_reports } = req.body || {};
+
     if (req.user.role !== 'admin' && req.user.id !== userId) {
       return res.status(403).json({ error: 'Keine Berechtigung' });
     }
-    
-    // Nicht-Admins dürfen ihre Rolle nicht ändern
-    if (req.user.role !== 'admin' && role) {
-      return res.status(403).json({ 
-        error: 'Sie können Ihre eigene Rolle nicht ändern' 
-      });
+    if (receive_consumption_reports === undefined) {
+      return res.status(400).json({ error: 'Nur receive_consumption_reports ist änderbar' });
     }
-    
+
     const existingUser = dbFunctions.getUserById.get(userId);
-    
     if (!existingUser) {
       return res.status(404).json({ error: 'Benutzer nicht gefunden' });
     }
-    
-    // Bereite die Werte vor
-    const updateName = name !== undefined ? name : existingUser.name;
-    const updateEmail = email !== undefined ? email : existingUser.email;
-    const updateRole = (req.user.role === 'admin' && role !== undefined) ? role : existingUser.role;
-    const updateApartmentId = apartment_id !== undefined ? apartment_id : existingUser.apartment_id;
-    const updateReports = receive_consumption_reports !== undefined 
-      ? (receive_consumption_reports ? 1 : 0) 
-      : existingUser.receive_consumption_reports;
-    
-    // dbFunctions DB zugriff
-    dbFunctions.updateUser.run(
-    updateName,
-    updateEmail,
-    updateRole,
-    updateApartmentId,
-    updateReports,
-    userId
-    );
-    
+
+    const enable = receive_consumption_reports ? 1 : 0;
+    if (enable && existingUser.role !== 'tenant') {
+      return res.status(400).json({ error: 'Verbrauchsberichte per E-Mail gibt es nur für Mieter' });
+    }
+
+    dbFunctions.updateUserPreferences.run(enable, userId);
     const updatedUser = dbFunctions.getUserById.get(userId);
-    
-    console.log(`Benutzer ${updatedUser.username} aktualisiert`);
-    
+    console.log(`Benutzer ${updatedUser.username}: Berichte ${enable ? 'an' : 'aus'}`);
     res.json(updatedUser);
   } catch (error) {
     console.error('Fehler beim Aktualisieren des Benutzers:', error);
-    res.status(500).json({ 
-      error: 'Serverfehler',
-      message: error.message 
-    });
-  }
-});
-
-/**
- * PUT /api/users/:id/password
- * Passwort ändern (Admin oder eigener Account)
- */
-router.put('/users/:id/password', authenticateToken, (req, res) => {
-  try {
-    const userId = parseInt(req.params.id);
-    const { old_password, new_password } = req.body;
-    
-    // Nur Admin oder der Benutzer selbst darf Passwort ändern
-    if (req.user.role !== 'admin' && req.user.id !== userId) {
-      return res.status(403).json({ error: 'Keine Berechtigung' });
-    }
-    
-    if (!new_password) {
-      return res.status(400).json({ error: 'Neues Passwort erforderlich' });
-    }
-    
-    // Wenn nicht Admin, altes Passwort prüfen
-    if (req.user.role !== 'admin') {
-      if (!old_password) {
-        return res.status(400).json({ error: 'Altes Passwort erforderlich' });
-      }
-      
-      const user = dbFunctions.getUserByUsername.get(req.user.username);
-      const bcrypt = require('bcryptjs');
-      
-      if (!bcrypt.compareSync(old_password, user.password)) {
-        return res.status(401).json({ error: 'Altes Passwort ist falsch' });
-      }
-    }
-    
-    // Neues Passwort hashen und speichern
-    const hashedPassword = hashPassword(new_password);
-    dbFunctions.updateUserPassword.run(hashedPassword, userId);
-    
-    res.json({ message: 'Passwort erfolgreich geändert' });
-  } catch (error) {
-    console.error('Fehler beim Ändern des Passworts:', error);
     res.status(500).json({ error: 'Serverfehler' });
   }
 });
@@ -1878,4 +1707,4 @@ router.get('/readings/:apartmentId/current-detailed', authenticateToken, checkAp
   }
 });
 
-module.exports = router;
+module.exports = router;

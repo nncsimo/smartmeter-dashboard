@@ -2,19 +2,19 @@ require('dotenv').config();
 const Joi = require('joi');
 const envSchema = Joi.object({
   PORT: Joi.number().default(3000),
+  // Komma-getrennte Liste von Bind-Adressen, z. B. "127.0.0.1,100.64.0.1". Leer = alle Interfaces.
+  HOST: Joi.string().allow('').default(''),
   NODE_ENV: Joi.string().valid('development', 'production', 'test').default('development'),
   JWT_SECRET: Joi.string().min(32).required(),
   DATA_API_KEY: Joi.string().min(32).required(),
-  FRONTEND_URL: Joi.string().uri().required(),
+  FRONTEND_URL: Joi.string().uri(),
   EMAIL_HOST: Joi.string(),
   EMAIL_PORT: Joi.number(),
   EMAIL_USER: Joi.string(),
   EMAIL_PASS: Joi.string(),
   EMAIL_FROM: Joi.string().email(),
   NEXTCLOUD_URL: Joi.string().uri(),
-  OAUTH_CLIENT_ID: Joi.string(),
-  OAUTH_CLIENT_SECRET: Joi.string(),
-  OAUTH_REDIRECT_URI: Joi.string().uri()
+  NC_APP_SECRET: Joi.string().min(32).required()
 }).unknown();
 
 const { error, value: envVars } = envSchema.validate(process.env);
@@ -28,15 +28,14 @@ if (error) {
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const { login, blacklistToken } = require('./auth');
+const { blacklistToken } = require('./auth');
 const apiRoutes = require('./routes/api');
 const dataRoutes = require('./routes/data');
 const consumptionReportRoutes = require('./routes/consumptionReports');
 const { startMonthlyReportJob } = require('./jobs/monthlyReports');
-const passwordResetRoutes = require('./routes/passwordReset');
 const messageRoutes = require('./routes/messages');
-const oauthRoutes = require('./routes/oauth');
-const { loginLimiter, apiLimiter, passwordResetLimiter, dataLimiter } = require('./middleware/rateLimiter');
+const ncAuthRoutes = require('./routes/ncAuth');
+const { ncAuthLimiter, apiLimiter, dataLimiter } = require('./middleware/rateLimiter');
 // Allow both the standalone frontend and the Nextcloud server (native app)
 const allowedOrigins = [
   process.env.FRONTEND_URL || 'https://smartmeter.example.com',
@@ -60,6 +59,7 @@ const corsOptions = {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOSTS = (process.env.HOST || '').split(',').map((h) => h.trim()).filter(Boolean);
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
 // ============================================================================
@@ -147,44 +147,6 @@ app.get('/ping', (req, res) => {
   res.send('pong');
 });
 
-// Login Endpoint
-app.post('/auth/login', loginLimiter, async (req, res) => {
-  try {
-    const { username, password } = req.body;
-    
-    // Validierung
-    if (!username || !password) {
-      return res.status(400).json({ 
-        error: 'Fehlende Daten',
-        message: 'Benutzername und Passwort sind erforderlich' 
-      });
-    }
-    
-    // Login durchführen
-    const result = login(username, password);
-    
-    if (!result.success) {
-      return res.status(401).json({ 
-        error: 'Login fehlgeschlagen',
-        message: result.message 
-      });
-    }
-    
-    // Erfolgreicher Login
-    res.json({
-      success: true,
-      token: result.token,
-      user: result.user
-    });
-  } catch (error) {
-    console.error('Login-Fehler:', error);
-    res.status(500).json({ 
-      error: 'Serverfehler',
-      message: 'Ein Fehler ist beim Login aufgetreten'
-    });
-  }
-});
-
 // Logout Endpoint
 app.post('/auth/logout', (req, res) => {
   const authHeader = req.headers['authorization'];
@@ -205,9 +167,8 @@ app.use('/api', apiRoutes);
 app.use('/api', consumptionReportRoutes);
 app.use('/api', messageRoutes);
 
-// Rate Limiters DANACH anwenden
-app.use('/auth', passwordResetRoutes);
-app.use('/auth', oauthRoutes);
+// Anmeldung ausschließlich über die Nextcloud-App
+app.use('/auth', ncAuthLimiter, ncAuthRoutes);
 
 // Data Routes (geschützt durch API-Key) - OHNE Rate Limiter hier
 app.use('/data', dataRoutes);
@@ -223,7 +184,7 @@ app.use((req, res) => {
     message: `Route ${req.method} ${req.path} existiert nicht`,
     available_routes: {
       auth: [
-        'POST /auth/login',
+        'POST /auth/nc-app',
         'POST /auth/logout'
       ],
       api: [
@@ -286,10 +247,13 @@ app.use((err, req, res, next) => {
 
 // Graceful Shutdown Handler
 let server;
+// Zusätzliche Listener, wenn HOST mehrere Adressen enthält
+const extraServers = [];
 
 function gracefulShutdown(signal) {
   console.log(`\n${signal} empfangen. Fahre Server herunter...`);
-  
+
+  extraServers.forEach((s) => s.close());
   if (server) {
     server.close(() => {
       console.log('Server erfolgreich heruntergefahren');
@@ -329,7 +293,12 @@ process.on('uncaughtException', (error) => {
 });
 
 // Server starten
-server = app.listen(PORT, () => {
+// Der erste Listener führt den Start-Callback aus (Banner + Monatsbericht-Job), damit der Job
+// auch bei mehreren Bind-Adressen nur einmal eingeplant wird.
+const primaryListenArgs = HOSTS.length ? [PORT, HOSTS[0]] : [PORT];
+// Express 5 ruft den Callback auch bei Fehlern auf (mit err) – dann übernimmt onServerError.
+server = app.listen(...primaryListenArgs, (err) => {
+  if (err) return;
   console.log('');
   console.log('='.repeat(70));
   console.log('  Smart Meter Backend Server');
@@ -337,6 +306,7 @@ server = app.listen(PORT, () => {
   console.log('');
   console.log(`  Status:        ${NODE_ENV === 'production' ? '🟢 PRODUCTION' : '🟡 DEVELOPMENT'}`);
   console.log(`  Port:          ${PORT}`);
+  console.log(`  Bind:          ${HOSTS.length ? HOSTS.join(', ') : 'alle Interfaces'}`);
   console.log(`  URL:           http://localhost:${PORT}`);
   console.log(`  Umgebung:      ${NODE_ENV}`);
   console.log(`  Startzeit:     ${new Date().toLocaleString('de-DE')}`);
@@ -350,7 +320,7 @@ server = app.listen(PORT, () => {
   console.log('    GET    /ping                            - Ping');
   console.log('');
   console.log('  Authentifizierung:');
-  console.log('    POST   /auth/login                      - Login');
+  console.log('    POST   /auth/nc-app                     - Login über Nextcloud-App');
   console.log('    POST   /auth/logout                     - Logout');
   console.log('');
   console.log('  API (JWT-geschützt):');
@@ -405,14 +375,26 @@ server = app.listen(PORT, () => {
 });
 
 // Server-Fehlerbehandlung
-server.on('error', (error) => {
+function onServerError(error) {
   if (error.code === 'EADDRINUSE') {
     console.error(`\n❌ Port ${PORT} ist bereits belegt. Bitte verwenden Sie einen anderen Port.`);
     console.error('   Sie können den Port in der .env Datei ändern.\n');
+  } else if (error.code === 'EADDRNOTAVAIL') {
+    // z. B. Tailscale-Adresse beim Booten noch nicht vorhanden – systemd startet neu
+    console.error(`\n❌ Adresse ${error.address} ist (noch) nicht verfügbar. Prüfen Sie HOST in der .env.\n`);
   } else {
     console.error('\n❌ Server-Fehler:', error.message, '\n');
   }
   process.exit(1);
-});
+}
+server.on('error', onServerError);
 
-module.exports = app;
+for (const host of HOSTS.slice(1)) {
+  const extra = app.listen(PORT, host, (err) => {
+    if (!err) console.log(`  Zusätzlich gebunden an ${host}:${PORT}`);
+  });
+  extra.on('error', onServerError);
+  extraServers.push(extra);
+}
+
+module.exports = app;

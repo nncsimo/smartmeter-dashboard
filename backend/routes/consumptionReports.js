@@ -4,6 +4,7 @@ const { dbFunctions } = require('../database');
 const { authenticateToken, requireRole, checkApartmentAccess } = require('../auth');
 const { generateMonthlyReport } = require('../services/reportService');
 const { sendConsumptionReport, sendTestEmail, isUserAllowedToReceiveReports } = require('../services/emailService');
+const { getReportRecipients } = require('../services/ncDirectory');
 
 /**
  * GET /api/reports/preview/:apartmentId/:year/:month
@@ -64,45 +65,20 @@ router.post('/reports/send/:apartmentId/:year/:month',
 
       const apartment = dbFunctions.getApartmentById.get(apartmentId);
       
-      // Alle Benutzer für diese Wohnung
-      const allUsers = dbFunctions.getAllUsers.all()
-        .filter(u => u.apartment_id === apartmentId);
-      
-      console.log('Alle Benutzer für Wohnung:', allUsers);
-      
-      // Finde Benutzer mit aktivierten Berichten (Allowlist während Testphase berücksichtigen)
-      const users = allUsers.filter(u => {
-        // Empfänger braucht entweder eine DB-Adresse oder einen NC-Account
-        // (E-Mail wird in sendConsumptionReport bevorzugt aus Nextcloud aufgelöst).
-        const hasRecipient = !!u.email || !!u.nextcloud_username;
-        const reportsEnabled = u.receive_consumption_reports === 1;
-        const allowed = isUserAllowedToReceiveReports(u);
-
-        console.log(`User ${u.username}: recipient=${hasRecipient}, reports=${u.receive_consumption_reports}, allowlist=${allowed}`);
-
-        return hasRecipient && reportsEnabled && allowed;
-      });
+      // Nur Mieter dieser Wohnung (laut aktuellen Nextcloud-Gruppen) mit aktiviertem Empfang
+      const users = await getReportRecipients(
+        dbFunctions.getAllUsers.all(), apartmentId, isUserAllowedToReceiveReports);
 
       if (users.length === 0) {
         return res.status(400).json({
           error: 'Keine Empfänger',
-          message: 'Keine Benutzer mit aktivierten Berichten für diese Wohnung gefunden',
-          debug: {
-            apartment_id: apartmentId,
-            users_in_apartment: allUsers.length,
-            users_with_reports: users.length,
-            all_users_details: allUsers.map(u => ({
-              username: u.username,
-              email: u.email,
-              receive_consumption_reports: u.receive_consumption_reports
-            }))
-          }
+          message: 'Kein Mieter mit aktiviertem Empfang für diese Wohnung gefunden'
         });
       }
 
       const results = [];
       for (const user of users) {
-        console.log(`Sende Bericht an ${user.email}...`);
+        console.log(`Sende Bericht an ${user.username}...`);
         const result = await sendConsumptionReport(user, apartment, report);
         results.push({ 
           user: user.username, 
@@ -153,13 +129,8 @@ router.post('/reports/send-all/:year/:month',
           continue;
         }
 
-        const users = dbFunctions.getAllUsers.all()
-          .filter(u =>
-            u.apartment_id === apartment.id &&
-            (u.email || u.nextcloud_username) &&
-            u.receive_consumption_reports === 1 &&
-            isUserAllowedToReceiveReports(u)
-          );
+        const users = await getReportRecipients(
+          dbFunctions.getAllUsers.all(), apartment.id, isUserAllowedToReceiveReports);
 
         if (users.length === 0) {
           allResults.push({
@@ -222,4 +193,4 @@ router.post('/reports/test-email',
   }
 );
 
-module.exports = router;
+module.exports = router;

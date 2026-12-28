@@ -16,16 +16,21 @@
             description="Automatisch generierte Verbrauchsberichte per E-Mail"
         >
             <NcCheckboxRadioSwitch
+                v-if="authStore.isTenant"
                 :model-value="receiveReports"
                 @update:model-value="toggleReports"
             >
                 Monatliche Berichte empfangen
             </NcCheckboxRadioSwitch>
+            <p v-else class="sm-settings__note">
+                Monatliche Verbrauchsberichte per E-Mail erhalten nur Mieterinnen und Mieter.
+            </p>
         </NcSettingsSection>
     </div>
 </template>
 
 <script setup>
+// Name, E-Mail, Rolle und Wohnungen kommen aus Nextcloud; hier ist nur der Berichtsempfang einstellbar.
 import { ref, onMounted } from 'vue'
 import { NcSettingsSection, NcCheckboxRadioSwitch } from '@nextcloud/vue'
 import { useAuthStore } from '../stores/auth.js'
@@ -61,6 +66,10 @@ onMounted(loadSettings)
 </script>
 
 <style scoped>
+.sm-settings__note {
+    color: var(--color-text-maxcontrast);
+}
+
 .sm-settings {
     padding: 24px;
     max-width: 640px;

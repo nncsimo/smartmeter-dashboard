@@ -2,6 +2,7 @@ const cron = require('node-cron');
 const { dbFunctions } = require('../database');
 const { generateMonthlyReport } = require('../services/reportService');
 const { sendConsumptionReport, isUserAllowedToReceiveReports } = require('../services/emailService');
+const { getReportRecipients } = require('../services/ncDirectory');
 
 // Frühestes Datum für den automatischen Versand (inklusiv)
 const SEND_START_DATE = new Date('2026-06-01');
@@ -33,14 +34,9 @@ function startMonthlyReportJob() {
           continue;
         }
 
-        // Nutzer mit aktiviertem Empfang und Wohnungszuordnung —
-        // E-Mail-Adresse wird in sendConsumptionReport dynamisch per NC-Lookup aufgelöst
-        const users = dbFunctions.getAllUsers.all().filter(u =>
-          u.apartment_id === apartment.id &&
-          u.receive_consumption_reports === 1 &&
-          (u.email || u.nextcloud_username) &&
-          isUserAllowedToReceiveReports(u)
-        );
+        // Nur Mieter dieser Wohnung (laut aktuellen Nextcloud-Gruppen) mit aktiviertem Empfang
+        const users = await getReportRecipients(
+          dbFunctions.getAllUsers.all(), apartment.id, isUserAllowedToReceiveReports);
 
         for (const user of users) {
           await sendConsumptionReport(user, apartment, report);

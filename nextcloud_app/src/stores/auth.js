@@ -6,31 +6,34 @@ export const useAuthStore = defineStore('auth', () => {
     const user = ref(null)
     const loading = ref(false)
     const error = ref(null)
+    const errorStatus = ref(null)
 
     const isAuthenticated = computed(() => !!jwt.value)
     const isAdmin = computed(() => user.value?.role === 'admin')
     const isOwner = computed(() => ['admin', 'owner'].includes(user.value?.role))
+    const isTenant = computed(() => user.value?.role === 'tenant')
     const canSeeAll = computed(() => isAdmin.value || isOwner.value)
 
     /**
-     * Exchange a Nextcloud app HMAC token for a smartmeter JWT.
+     * Exchange the signed Nextcloud login payload for a smartmeter JWT.
      * Called once on app boot from main.js.
      */
-    async function exchangeToken(ncUsername, ncToken, ncTimestamp, apiUrl) {
+    async function exchangeToken(ncPayload, ncToken, apiUrl) {
         loading.value = true
         error.value = null
+        errorStatus.value = null
         try {
             const res = await fetch(`${apiUrl}/auth/nc-app`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    username: ncUsername,
+                    payload: ncPayload,
                     token: ncToken,
-                    timestamp: parseInt(ncTimestamp, 10),
                 }),
             })
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}))
+                errorStatus.value = res.status
                 throw new Error(body.error || `Server returned ${res.status}`)
             }
             const data = await res.json()
@@ -57,9 +60,11 @@ export const useAuthStore = defineStore('auth', () => {
         user,
         loading,
         error,
+        errorStatus,
         isAuthenticated,
         isAdmin,
         isOwner,
+        isTenant,
         canSeeAll,
         exchangeToken,
         authHeaders,

@@ -63,11 +63,19 @@
                 <p>Verbinde mit Smartmeter...</p>
             </div>
 
+            <div v-else-if="authStore.error && authStore.errorStatus === 403" class="sm-error">
+                <h2>Kein Zugang</h2>
+                <p>{{ authStore.error }}</p>
+                <p class="sm-error__hint">
+                    Der Zugang ergibt sich aus Ihren Nextcloud-Gruppen. Bei Fragen wenden Sie sich bitte an die Verwaltung.
+                </p>
+            </div>
+
             <div v-else-if="authStore.error" class="sm-error">
                 <h2>Verbindungsfehler</h2>
                 <p>{{ authStore.error }}</p>
                 <p class="sm-error__hint">
-                    Stellen Sie sicher, dass Ihr Nextcloud-Benutzername mit einem Smartmeter-Konto verknüpft ist.
+                    Bitte laden Sie die Seite neu. Besteht das Problem weiter, wenden Sie sich an die Verwaltung.
                 </p>
             </div>
 

@@ -20,7 +20,7 @@ Auth flow:
 4. All subsequent API calls use that JWT.
 
 ## Setup
-
+I e
 ### 1. Generate a shared secret
 
 ```bash

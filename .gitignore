@@ -1,10 +1,10 @@
 # Python venv (Pi)
-bin/
-lib/
-lib64
-lib64/
-include/
-pyvenv.cfg
+/bin/
+/lib/
+/lib64
+/lib64/
+/include/
+/pyvenv.cfg
 venv/
 
 # Python
@@ -19,6 +19,8 @@ __pycache__/
 # Sensitive config (contains API keys and IPs — keep on device only)
 config.json
 .env
+.env.*
+!.env.example
 
 # Web server
 node_modules/
@@ -26,8 +28,20 @@ uploads/
 
 # Database files
 *.db
+*.db.*
+*.sqlite*
 *.db-shm
 *.db-wal
 
 # Claude Code
 .claude/
+
+# One-off scripts containing credentials
+backend/scripts/create_eigentuemer*.js
+
+# Keys
+*.pem
+*.key
+
+# Personal spreadsheets
+*.ods

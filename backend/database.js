@@ -197,6 +197,9 @@ const updateUser = db.prepare('UPDATE users SET name = ?, email = ?, role = ?, a
 const updateUserPassword = db.prepare('UPDATE users SET password = ?, must_change_password = 0 WHERE id = ?');
 const deleteUser = db.prepare('DELETE FROM users WHERE id = ?');
 const updateUserPreferences = db.prepare('UPDATE users SET receive_consumption_reports = ? WHERE id = ?');
+// Konten aus Nextcloud: kein lokales Passwort ('!' ist kein gültiger bcrypt-Hash)
+const createNcUser = db.prepare("INSERT INTO users (username, password, role, apartment_id, name, email, must_change_password, receive_consumption_reports, nextcloud_username) VALUES (?, '!', ?, ?, ?, ?, 0, 0, ?)");
+const syncNcUser = db.prepare('UPDATE users SET name = ?, email = ?, role = ?, apartment_id = ?, must_change_password = 0 WHERE id = ?');
 
 // Migration: add floor_area_m2 if not yet present
 try { db.exec('ALTER TABLE apartments ADD COLUMN floor_area_m2 INTEGER') } catch (_) {}
@@ -885,6 +888,8 @@ module.exports = {
     updateLastLogin,
     updateUserPassword,
     updateUserPreferences,
+    createNcUser,
+    syncNcUser,
     
     // Apartments
     getAllApartments,
@@ -958,4 +963,4 @@ module.exports = {
     getMessageById
   },
   dbUtils
-};
+};
