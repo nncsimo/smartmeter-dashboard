@@ -1,4 +1,4 @@
-# Development and deployment
+# Development
 
 ## Backend
 
@@ -78,29 +78,11 @@ The collector needs Python 3 with `requests`, plus `flask` for the optional conf
    sudo systemctl enable --now wmbusmeters smartmeter-collector smartmeter-config-api
    ```
 
+`config_api.py` needs `CONFIG_API_KEY` (at least 32 characters) and does not start without it. It listens on port 5000 on all interfaces without TLS, so only expose it on a trusted network or VPN.
+
 ## Deployment
 
-| Target | Command |
-|---|---|
-| Backend, from your computer | `DEPLOY_SERVER=user@server.example.com ./deploy_backend.sh` |
-| Nextcloud app, from your computer | `cd nextcloud_app && NC_DEPLOY_SERVER=user@cloud.example.com ./deploy.sh` |
-| Collector, from your computer | `PI_DEPLOY_SERVER=admin@raspberrypi ./deploy_pi.sh` |
-
-Instead of typing the settings each time, put them in `.env.deploy` in the project root (ignored by git):
-
-```bash
-DEPLOY_SERVER=user@server.example.com
-DEPLOY_PATH=/opt/smartmeter/backend
-DEPLOY_OWNER=smartmeter
-NC_DEPLOY_SERVER=user@cloud.example.com
-NC_DEPLOY_PATH=/var/www/nextcloud/apps/smartmeter_dashboard
-PI_DEPLOY_SERVER=admin@raspberrypi
-PI_DEPLOY_SSH="tailscale ssh"   # optional, default: ssh
-```
-
-The backend and Nextcloud scripts use `rsync --delete`. `deploy_pi.sh` only replaces the collector scripts and leaves `config.json`, `wmbusmeters.conf` and the systemd units on the Pi untouched. Run each script with `DRY_RUN=1` first to see what would change.
-
-`config_api.py` needs `CONFIG_API_KEY` (at least 32 characters) and does not start without it. It listens on port 5000 on all interfaces without TLS, so only expose it on a trusted network or VPN.
+See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Secrets
 
