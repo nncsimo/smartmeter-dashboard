@@ -27,32 +27,46 @@
             <div v-else-if="readingsError" class="sm-error">{{ readingsError }}</div>
 
             <template v-else>
-                <!-- Current readings — list view -->
-                <h3 v-if="currentMeters.length" class="sm-section-heading">Zählerstände</h3>
-                <div v-if="currentMeters.length" class="sm-list">
-                    <div
-                        v-for="meter in currentMeters"
-                        :key="meter.meter_id ?? meter.meter_type"
-                        class="sm-list__row"
-                    >
-                        <span class="sm-list__bar" :style="{ background: TYPE_COLOR[meter.meter_type] }" />
-                        <component :is="TYPE_ICON[meter.meter_type]" :size="18" class="sm-list__icon"
-                                   :style="{ color: TYPE_COLOR[meter.meter_type] }" />
-                        <span class="sm-list__name">{{ meter.meter_name || TYPE_LABEL[meter.meter_type] }}</span>
-                        <span class="sm-list__value">
-                            {{ formatValue(meter) }}
-                            <span class="sm-list__unit">{{ meter.unit }}</span>
-                        </span>
-                        <span class="sm-list__time">{{ formatTime(meter.timestamp) }}</span>
+                <!-- Current readings — list view (hidden for tenants) -->
+                <template v-if="authStore.canSeeAll">
+                    <h3 v-if="currentMeters.length" class="sm-section-heading">Zählerstände</h3>
+                    <div v-if="currentMeters.length" class="sm-list">
+                        <div
+                            v-for="meter in currentMeters"
+                            :key="meter.meter_id ?? meter.meter_type"
+                            class="sm-list__row"
+                        >
+                            <span class="sm-list__bar" :style="{ background: TYPE_COLOR[meter.meter_type] }" />
+                            <component :is="TYPE_ICON[meter.meter_type]" :size="18" class="sm-list__icon"
+                                       :style="{ color: TYPE_COLOR[meter.meter_type] }" />
+                            <span class="sm-list__name">{{ meter.meter_name || TYPE_LABEL[meter.meter_type] }}</span>
+                            <span class="sm-list__value">
+                                {{ formatValue(meter) }}
+                                <span class="sm-list__unit">{{ meter.unit }}</span>
+                            </span>
+                            <span class="sm-list__time">{{ formatTime(meter.timestamp) }}</span>
+                        </div>
                     </div>
-                </div>
-                <p v-else class="sm-empty">Keine aktuellen Messwerte vorhanden.</p>
+                    <p v-else class="sm-empty">Keine aktuellen Messwerte vorhanden.</p>
+                </template>
 
                 <!-- Monthly consumption -->
                 <div v-if="monthlyRows.length" class="sm-chart-section">
-                    <h3>Monatlicher Verbrauch</h3>
-                    <MonthlySummary :rows="monthlyRows" :floor-area-m2="selectedApartment?.floor_area_m2 ?? null" />
-                    <MonthlyChart :rows="monthlyRows" :floor-area-m2="selectedApartment?.floor_area_m2 ?? null" />
+                    <div class="sm-chart-section-header">
+                        <h3>Monatlicher Verbrauch</h3>
+                        <div class="sm-unit-toggle">
+                            <span class="sm-unit-toggle__label">Warmwasser</span>
+                            <button
+                                v-for="unit in ['m³', 'kWh']"
+                                :key="unit"
+                                class="sm-unit-btn"
+                                :class="{ 'sm-unit-btn--active': hotWaterUnit === unit }"
+                                @click="hotWaterUnit = unit"
+                            >{{ unit }}</button>
+                        </div>
+                    </div>
+                    <MonthlySummary :rows="monthlyRows" :floor-area-m2="selectedApartment?.floor_area_m2 ?? null" :hot-water-unit="hotWaterUnit" />
+                    <MonthlyChart :rows="monthlyRows" :floor-area-m2="selectedApartment?.floor_area_m2 ?? null" v-model:hot-water-unit="hotWaterUnit" />
                 </div>
                 <p v-else class="sm-empty">Keine Verbrauchsdaten vorhanden.</p>
             </template>
@@ -73,6 +87,8 @@ import MonthlyChart from '../components/MonthlyChart.vue'
 
 const authStore = useAuthStore()
 const api = useApi()
+
+const hotWaterUnit = ref('m³')
 
 const TYPE_ORDER = ['heat', 'water_hot', 'water_cold']
 const TYPE_LABEL = { heat: 'Wärme', water_hot: 'Warmwasser', water_cold: 'Kaltwasser' }
@@ -107,7 +123,7 @@ async function loadApartments() {
     loadingApartments.value = true
     apartmentsError.value = null
     try {
-        const data = await api.get('/api/apartments')
+        const data = await api.get('/api/my-apartments')
         apartments.value = data
         if (data.length > 0) selectedApartmentId.value = data[0].id
     } catch (e) {
@@ -142,7 +158,9 @@ async function loadReadings(apartmentId) {
                 .map(type => ({ ...current[type], meter_type: type }))
         }
 
-        monthlyRows.value = Array.isArray(monthly) ? monthly : []
+        // Nov/Dec 2025 are incomplete (rollout gap) — exclude from charts and comparisons
+        monthlyRows.value = (Array.isArray(monthly) ? monthly : [])
+            .filter(r => r.month !== '2025-11' && r.month !== '2025-12')
     } catch (e) {
         readingsError.value = e.message
     } finally {
@@ -277,10 +295,47 @@ onMounted(loadApartments)
     margin-top: 8px;
 }
 
-.sm-chart-section h3 {
-    margin: 0 0 16px 0;
+.sm-chart-section-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.sm-chart-section-header h3 {
+    margin: 0;
     font-size: 1.1em;
     font-weight: 600;
+}
+
+.sm-unit-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.sm-unit-toggle__label {
+    font-size: 0.8em;
+    color: var(--color-text-maxcontrast);
+    margin-right: 4px;
+}
+
+.sm-unit-btn {
+    padding: 3px 10px;
+    font-size: 0.82em;
+    border: 1px solid var(--color-border-dark);
+    border-radius: var(--border-radius);
+    background: var(--color-main-background);
+    color: var(--color-text-maxcontrast);
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.sm-unit-btn--active {
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text);
+    border-color: var(--color-primary-element);
 }
 
 .sm-loading { display: flex; justify-content: center; padding: 48px; }
