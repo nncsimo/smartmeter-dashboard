@@ -25,6 +25,28 @@ Use demo data only: no real names, addresses, meter numbers or consumption value
 |---|---|
 | *Screenshot to follow* | *Screenshot to follow* |
 
+## On-site setup
+
+<!--
+To add a photo: save it under docs/photos/ with the file name below and replace the
+matching "Photo to follow" text with the image line in the comment.
+Before committing, cover serial numbers, names and addresses, and remove the metadata,
+which can contain the GPS location: exiftool -all= -overwrite_original docs/photos/*.jpg
+
+![Raspberry Pi with wM-Bus USB receiver](docs/photos/raspberry-pi.jpg)
+![Heat meter with Tasmota infrared reader](docs/photos/heat-meter.jpg)
+![Water meters with wM-Bus radio](docs/photos/water-meters.jpg)
+![Overview of the installation](docs/photos/overview.jpg)
+-->
+
+| Raspberry Pi with wM-Bus receiver | Heat meter with Tasmota reader |
+|---|---|
+| *Photo to follow* | *Photo to follow* |
+
+| Water meters with wM-Bus radio | Overview of the installation |
+|---|---|
+| *Photo to follow* | *Photo to follow* |
+
 ## Architecture
 
 ```
@@ -116,7 +138,7 @@ DRY_RUN=1 ./deploy_pi.sh
 
 For every Nextcloud app release, raise the version in `nextcloud_app/appinfo/info.xml` first, otherwise browsers may keep the old script in their cache. Run `occ app:disable smartmeter_dashboard` before deploying and `occ app:enable smartmeter_dashboard` afterwards, so Nextcloud does not ask for an upgrade in between.
 
-**7. Check** `GET /health`, open the app in a browser and look at the service log.
+**7. Check** `GET /health`, open the app in a browser and look at the service log. After a collector deployment, `journalctl -u smartmeter-collector -n 30` on the Raspberry Pi should end with a successful transfer.
 
 **8. Tag the release**
 
