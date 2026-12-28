@@ -13,7 +13,7 @@ const envSchema = Joi.object({
   EMAIL_USER: Joi.string(),
   EMAIL_PASS: Joi.string(),
   EMAIL_FROM: Joi.string().email(),
-  NEXTCLOUD_URL: Joi.string().uri(),
+  NEXTCLOUD_URL: Joi.string().uri().required(),
   NC_APP_SECRET: Joi.string().min(32).required()
 }).unknown();
 

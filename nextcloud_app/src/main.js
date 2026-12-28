@@ -25,6 +25,9 @@ app.use(router)
 // Provide API URL globally so all composables can inject it
 app.provide('apiUrl', apiUrl)
 
+// Operator details for the legal page ('smartmeter_legal' in config.php)
+app.provide('legal', JSON.parse(mountEl.dataset.legal || '{}'))
+
 // Bootstrap auth before mounting — exchange NC token for smartmeter JWT
 const authStore = useAuthStore()
 authStore.exchangeToken(ncAuthPayload, ncAuthToken, apiUrl).then(() => {

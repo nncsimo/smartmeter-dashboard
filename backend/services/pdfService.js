@@ -122,7 +122,7 @@ function generateConsumptionPDF(apartmentId, year, month) {
       doc.fontSize(8)
          .fillColor('#666')
          .text(
-           `Erstellt am ${new Date().toLocaleDateString('de-DE')} - Smart Meter Dashboard - Musterhaus`,
+           [`Erstellt am ${new Date().toLocaleDateString('de-DE')}`, 'Smart Meter Dashboard', (process.env.BUILDING_NAME || '').trim()].filter(Boolean).join(' - '),
            50,
            750,
            { align: 'center', width: 500 }

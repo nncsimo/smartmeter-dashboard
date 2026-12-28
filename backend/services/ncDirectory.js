@@ -62,7 +62,7 @@ function safeEqualHex(a, b) {
  * Rückgabe: { uid: { uid, name, email, enabled, groups } } oder null bei Fehler.
  */
 async function fetchMembers() {
-  const base = (process.env.NEXTCLOUD_URL || 'https://cloud.example.com').trim().replace(/\/+$/, '');
+  const base = (process.env.NEXTCLOUD_URL || '').trim().replace(/\/+$/, '');
   if (!process.env.NC_APP_SECRET) {
     console.error('NC-Verzeichnis: NC_APP_SECRET fehlt');
     return null;

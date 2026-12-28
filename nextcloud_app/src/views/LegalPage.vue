@@ -19,27 +19,30 @@
             <template v-if="activeTab === 'impressum'">
                 <h1 class="legal__heading">Impressum</h1>
                 <p class="legal__note">
-                    Angaben gemäß § 5 TMG. Bitte ersetzen Sie alle Felder in eckigen Klammern
-                    durch die tatsächlichen Angaben des Betreibers.
+                    Angaben gemäß § 5 TMG.
+                </p>
+                <p v-if="!legalComplete" class="legal__note">
+                    Die Angaben des Betreibers sind unvollständig. Bitte ergänzen Sie
+                    „smartmeter_legal“ in der config.php von Nextcloud.
                 </p>
 
                 <h2 class="legal__subheading">Anbieter</h2>
                 <p>
-                    WEG Musterhaus<br>
-                    vertreten durch Max Mustermann<br>
-                    Musterstraße 1<br>
-                    12345 Musterstadt
+                    {{ legal.name }}<br>
+                    <template v-if="legal.representative">vertreten durch {{ legal.representative }}<br></template>
+                    {{ legal.street }}<br>
+                    {{ legal.city }}
                 </p>
                 <p>
-                    Telefon: +49 000 0000000<br>
-                    E-Mail: verwaltung@example.com
+                    <template v-if="legal.phone">Telefon: {{ legal.phone }}<br></template>
+                    E-Mail: {{ legal.email }}
                 </p>
 
                 <h2 class="legal__subheading">Verantwortlich für den Inhalt</h2>
                 <p>
-                    Max Mustermann<br>
-                    Musterstraße 1<br>
-                    12345 Musterstadt
+                    {{ legal.representative || legal.name }}<br>
+                    {{ legal.street }}<br>
+                    {{ legal.city }}
                 </p>
 
                 <h2 class="legal__subheading">Haftungshinweis</h2>
@@ -78,11 +81,11 @@
                     (DSGVO) ist der Betreiber dieser Nextcloud-Instanz:
                 </p>
                 <p>
-                    WEG Musterhaus<br>
-                    vertreten durch Max Mustermann<br>
-                    Musterstraße 1<br>
-                    12345 Musterstadt<br>
-                    E-Mail: verwaltung@example.com
+                    {{ legal.name }}<br>
+                    <template v-if="legal.representative">vertreten durch {{ legal.representative }}<br></template>
+                    {{ legal.street }}<br>
+                    {{ legal.city }}<br>
+                    E-Mail: {{ legal.email }}
                 </p>
 
                 <h2 class="legal__subheading">II. Welche Daten werden verarbeitet?</h2>
@@ -278,7 +281,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { inject, ref } from 'vue'
 
 const currentYear = new Date().getFullYear()
 
@@ -289,6 +292,9 @@ const tabs = [
 ]
 
 const activeTab = ref('impressum')
+
+const legal = inject('legal', {})
+const legalComplete = ['name', 'street', 'city', 'email'].every((key) => legal[key])
 </script>
 
 <style scoped>

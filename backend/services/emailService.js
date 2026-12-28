@@ -40,7 +40,11 @@ async function getEffectiveEmail(user) {
 
 const CT_DELTA_T = 58.15;
 const APP_SETTINGS_URL = process.env.APP_SETTINGS_URL
-  || 'https://cloud.example.com/apps/smartmeter_dashboard/#/settings';
+  || `${(process.env.NEXTCLOUD_URL || '').trim().replace(/\/+$/, '')}/apps/smartmeter_dashboard/#/settings`;
+const MAIL_FROM = {
+  name: ['Smartmeter', (process.env.BUILDING_NAME || '').trim()].filter(Boolean).join(' '),
+  address: process.env.SMTP_USER,
+};
 
 const DEGREE_DAYS = {
   '01': 170, '02': 150, '03': 130, '04': 80,
@@ -361,7 +365,7 @@ async function sendConsumptionReport(user, apartment, report) {
 
   try {
     await transporter.sendMail({
-      from: `"Smartmeter Musterhaus" <${process.env.SMTP_USER}>`,
+      from: MAIL_FROM,
       to: effectiveEmail,
       subject,
       text: plainContent,
@@ -378,7 +382,7 @@ async function sendConsumptionReport(user, apartment, report) {
 async function sendTestEmail(to) {
   try {
     await transporter.sendMail({
-      from: `"Smartmeter Musterhaus" <${process.env.SMTP_USER}>`,
+      from: MAIL_FROM,
       to,
       subject: 'Test-E-Mail – Smartmeter System',
       html: '<h2 style="font-family:Arial,sans-serif;color:#1a2e4a;">Test erfolgreich!</h2><p style="font-family:Arial,sans-serif;">Die E-Mail-Konfiguration funktioniert korrekt.</p>',

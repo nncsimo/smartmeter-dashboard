@@ -2,7 +2,7 @@
   "name": "smartmeter_dashboard",
   "version": "1.0.0",
   "type": "module",
-  "description": "Nextcloud app for Musterhaus smartmeter dashboard",
+  "description": "Nextcloud app for the smart meter dashboard",
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch",

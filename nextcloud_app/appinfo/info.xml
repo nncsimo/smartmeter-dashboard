@@ -3,9 +3,9 @@
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
     <id>smartmeter_dashboard</id>
     <name>Smartmeter</name>
-    <summary>Smartmeter dashboard for Musterhaus</summary>
+    <summary>Smart meter dashboard for apartment buildings</summary>
     <description><![CDATA[Monitor heat, cold water and hot water consumption across all apartments. Provides role-based access for tenants, owners and administrators.]]></description>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <licence>agpl</licence>
     <author>Nils Cosmus</author>
     <namespace>SmartmeterDashboard</namespace>

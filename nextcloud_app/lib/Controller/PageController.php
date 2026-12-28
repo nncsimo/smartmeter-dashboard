@@ -10,24 +10,28 @@ use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IConfig;
 use OCP\IGroupManager;
 use OCP\IRequest;
+use OCP\IURLGenerator;
 use OCP\IUserSession;
 
 class PageController extends Controller {
     private IUserSession $userSession;
     private IConfig $config;
     private IGroupManager $groupManager;
+    private IURLGenerator $urlGenerator;
 
     public function __construct(
         string $appName,
         IRequest $request,
         IUserSession $userSession,
         IConfig $config,
-        IGroupManager $groupManager
+        IGroupManager $groupManager,
+        IURLGenerator $urlGenerator
     ) {
         parent::__construct($appName, $request);
         $this->userSession = $userSession;
         $this->config = $config;
         $this->groupManager = $groupManager;
+        $this->urlGenerator = $urlGenerator;
     }
 
     /**
@@ -44,8 +48,18 @@ class PageController extends Controller {
 
         // Shared secret: 'smartmeter_nc_app_secret' in config.php = NC_APP_SECRET in backend .env
         $sharedSecret = (string)$this->config->getSystemValue('smartmeter_nc_app_secret', '');
-        // Backend URL: 'smartmeter_api_url' in config.php
-        $apiUrl = (string)$this->config->getSystemValue('smartmeter_api_url', 'https://cloud.example.com/smartmeter-api');
+        // Backend URL: 'smartmeter_api_url' in config.php, default: /smartmeter-api on the Nextcloud host
+        $apiUrl = (string)$this->config->getSystemValue('smartmeter_api_url', '');
+        if ($apiUrl === '') {
+            $apiUrl = $this->urlGenerator->getAbsoluteURL('/smartmeter-api');
+        }
+        // Operator details for the legal page: 'smartmeter_legal' in config.php
+        $legalConfig = $this->config->getSystemValue('smartmeter_legal', []);
+        $legal = [];
+        foreach (['name', 'representative', 'street', 'city', 'phone', 'email'] as $key) {
+            $value = is_array($legalConfig) ? ($legalConfig[$key] ?? '') : '';
+            $legal[$key] = is_string($value) ? trim($value) : '';
+        }
 
         $payload = '';
         $token = '';
@@ -65,6 +79,7 @@ class PageController extends Controller {
             'nc_auth_payload' => $payload,
             'nc_auth_token'   => $token,
             'api_url'         => $apiUrl,
+            'legal'           => (string)json_encode($legal),
         ]);
 
         // Allow the Vue app to reach the backend (same origin in production; kept for other setups)

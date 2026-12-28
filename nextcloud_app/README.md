@@ -31,7 +31,15 @@ Restart the backend.
 Add to `/var/www/nextcloud/config/config.php`:
 ```php
 'smartmeter_nc_app_secret' => '<same secret>',
-'smartmeter_api_url'       => 'https://smartmeter.example.com',
+'smartmeter_api_url'       => 'https://smartmeter.example.com',  // default: /smartmeter-api on the Nextcloud host
+'smartmeter_legal' => [                                          // shown on the legal page
+    'name'           => 'WEG Musterhaus',
+    'representative' => 'Max Mustermann',      // optional
+    'street'         => 'Musterstraße 1',
+    'city'           => '12345 Musterstadt',
+    'phone'          => '+49 000 0000000',     // optional
+    'email'          => 'verwaltung@example.com',
+],
 ```
 
 ### 4. Build the frontend
